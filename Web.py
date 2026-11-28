@@ -498,6 +498,7 @@ class Tab(DataWindowTabViewTab):
             t = t.get_child()
         if not t: return
         view = t.get_ancestor(View)
+        a = a.get_ancestor(View) if isinstance(a, Adw.TabView) else a
         if isinstance(a, View) or isinstance(a, Gio.SimpleAction) and "close-tab" in a.get_name():
             view.close_page(t.tab) if isinstance(a, Gio.SimpleAction) else None
             Tab.closed.append(t.uri)
