@@ -116,6 +116,7 @@ class Window(DataWindow):
         if not self.stack.get_first_child().get_selected_page(): Tab.create(view=self.stack.get_first_child())
         self.present()
         Task.invoke(bookmarks_view.bar.get_first_child().set_reveal_child, self.second_view)
+        Task.invoke(UserContentManager.ublock_filters)
 
     def update_css_size(self, b):
         if not self.get_current_breakpoint(): self.add_css_class("small")
@@ -1343,7 +1344,6 @@ class UserContentManager:
     def default(cls):
         if hasattr(cls, "_default"): return cls._default
         cls._default = WebKit.UserContentManager.new()
-        UserContentManager.ublock_filters()
         return cls._default
 
     @staticmethod
@@ -1392,24 +1392,31 @@ class UserContentManager:
     def ublock_filters(*_):
         f = Path(CACHE, "webkitgtk", "filters")
         files = ("combined-part1.json", "combined-part2.json")
-        if App.default.lookup_action("ublock-filters").get_state().unpack():
-            from json import loads as json
-            from hashlib import file_digest
-            Online.headers.setdefault("User-Agent", "Web")
-            result = Online.Request("https://api.github.com/repos/bnema/ublock-webkit-filters/releases/latest")
-            if result:
-                result = json(result)
-                for i in result.get("assets", []):
-                    if i.get("name", "none") in files:
-                        file = Path(f, i["name"])
-                        e = exists(file)
-                        if e and i["digest"].split(":", 1)[-1] != file_digest(open(file, "rb"), "sha256").hexdigest() or not e: set_contents(file, contents=Online.Request(i["browser_download_url"]))
-            else: Task.invoke(Toast, "Couldn't fetch uBlock Filters")
+        if App.default.lookup_action("ublock-filters").get_state().unpack(): Task(UserContentManager.do_ublock_filters,f, files).start()
         else:
             for i in files:
                 i = Path(f, i)
                 if exists(i): delete(i)
         WebKit.UserContentFilterStore.new(f).fetch_identifiers(None, UserContentManager.do_fetch_identifiers, True)
+
+    @staticmethod
+    def do_ublock_filters(f, files):
+        Online.headers.setdefault("User-Agent", "Web")
+        result = Online.Request("https://api.github.com/repos/bnema/ublock-webkit-filters/releases/latest")
+        if result:
+            from json import loads as json
+            from hashlib import file_digest
+            result = json(result)
+            done = False
+            for i in result.get("assets", []):
+                if i.get("name", "none") in files:
+                    file = Path(f, i["name"])
+                    if not exists(file) or i["digest"].split(":", 1)[-1] != file_digest(open(file, "rb"), "sha256").hexdigest():
+                        done = True
+                        Task.invoke(Toast, "Fetching uBlock Filters...")
+                        set_contents(file, contents=Online.Request(i["browser_download_url"]))
+            if done: Task.invoke(Toast, "uBlock Filters updated")
+        else: Task.invoke(Toast, "Couldn't fetch uBlock Filters")
 
 def id_sort(i): return i["ID"]
 
