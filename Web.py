@@ -1287,10 +1287,11 @@ class Downloads(Gtk.Revealer):
         d.connect("decide-destination", Downloads.decide_destination)
 
 class WebContext:
-    memory_pressure_settings = WebKit.MemoryPressureSettings()
-    memory_pressure_settings.set_memory_limit(2048)
-    memory_pressure_settings.set_poll_interval(10)
-    memory_pressure_settings.set_kill_threshold(1)
+    memory_pressure_settings = WebKit.MemoryPressureSettings() if GLib.getenv("LIMIT_MEMORY") else None
+    if memory_pressure_settings:
+        memory_pressure_settings.set_memory_limit(2048)
+        memory_pressure_settings.set_poll_interval(10)
+        memory_pressure_settings.set_kill_threshold(1)
 
     @classproperty
     def default(cls):
@@ -1301,7 +1302,7 @@ class WebContext:
 
     def __new__(cls, default=True, **kwargs):
         if hasattr(cls, "_default"):
-            kwargs.setdefault("memory_pressure_settings", cls.memory_pressure_settings)
+            if cls.memory_pressure_settings: kwargs.setdefault("memory_pressure_settings", cls.memory_pressure_settings)
             kwargs.setdefault("time_zone_override", None)
         self = WebKit.WebContext(**kwargs)
         if hasattr(cls, "_default"):
@@ -1319,7 +1320,7 @@ class NetworkSession:
     def default(cls):
         if hasattr(cls, "_default"): return cls._default
         cls._default = WebKit.NetworkSession.new(App.default.data_folder.peek_path())
-        cls._default.set_memory_pressure_settings(WebContext.memory_pressure_settings)
+        if WebContext.memory_pressure_settings: cls._default.set_memory_pressure_settings(WebContext.memory_pressure_settings)
         cls._default.set_persistent_credential_storage_enabled(False)
         cls._default.set_tls_errors_policy(WebKit.TLSErrorsPolicy.IGNORE)
         cls._default.get_cookie_manager().set_persistent_storage(App.default.data_folder.get_child("cookies").peek_path(), WebKit.CookiePersistentStorage.TEXT)
@@ -1329,7 +1330,7 @@ class NetworkSession:
     def __new__(cls, ephemeral=False):
         if ephemeral:
             self = WebKit.NetworkSession.new_ephemeral()
-            self.set_memory_pressure_settings(WebContext.memory_pressure_settings)
+            if WebContext.memory_pressure_settings: self.set_memory_pressure_settings(WebContext.memory_pressure_settings)
             self.set_persistent_credential_storage_enabled(False)
             self.set_tls_errors_policy(WebKit.TLSErrorsPolicy.IGNORE)
             self.connect("download-started", Downloads.handle_started)
