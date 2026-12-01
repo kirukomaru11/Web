@@ -440,7 +440,7 @@ class Tab(DataWindowTabViewTab):
         del tab.loaded_sig
         a = getattr(App, "to_open", [])
         App.to_open = []
-        GLib.spawn_command_line_sync(TRANSMISSION.replace("daemon", "remote") + f" -w '{App.default.data_folder.get_path()}'")
+        Spawner(TRANSMISSION.replace("daemon", "remote") + f" -w '{App.default.data_folder.get_path()}'", host=False)
         open_files(a)
 
     @staticmethod
@@ -598,11 +598,11 @@ class Tab(DataWindowTabViewTab):
             return True
         if isinstance(d, WebKit.NavigationPolicyDecision):
             if u.startswith("mpv://"):
-                GLib.spawn_command_line_async(f"mpv {u.split('mpv://', 1)[-1]}")
+                Spawner(f"mpv {u.split('mpv://', 1)[-1]}")
                 d.ignore()
                 return True
             if not u.startswith(("file://", "about:", "https://", "http://")):
-                GLib.spawn_command_line_async(f"xdg-open {u}")
+                Spawner(f"xdg-open {u}", host=False)
                 d.ignore()
                 return True
         if t == WebKit.PolicyDecisionType.NEW_WINDOW_ACTION or isinstance(d, WebKit.NavigationPolicyDecision) and d.get_navigation_action().get_mouse_button() == 2:
@@ -1469,8 +1469,8 @@ def do_shutdown(a):
     App.default.quit()
     close_transmission()
     if not GLib.getenv("FLATPAK_ID"):
-        GLib.spawn_command_line_async("killall -9 WebKitWebProcess")
-        GLib.spawn_command_line_async("killall -9 WebKitNetworkProcess")
+        Spawner("killall -9 WebKitWebProcess")
+        Spawner("killall -9 WebKitNetworkProcess")
 
 def start_shutdown(a): Task(do_shutdown, a).start()
 
@@ -1482,10 +1482,10 @@ def shutdown(a):
     app.run()
 
 def close_transmission(*_):
-    GLib.spawn_command_line_sync(TRANSMISSION.replace("daemon", "remote") + " --exit")
-    GLib.spawn_command_line_sync("pkill -f transmission-daemon")
+    Spawner(TRANSMISSION.replace("daemon", "remote") + " --exit", host=False)
+    Spawner("pkill -f transmission-daemon", host=False)
     if hasattr(App, "Transmission"):
-        GLib.spawn_command_line_sync(f"kill {App.Transmission}")
+        Spawner(f"kill {App.Transmission}", host=False)
         del App.Transmission
 
 def open_transmission(*_):
@@ -1511,7 +1511,7 @@ def open_files(files):
             open_transmission()
             if i.startswith("file://"):
                 i = uri_decode(i)
-            Task.invoke(GLib.spawn_command_line_sync, TRANSMISSION.replace("daemon", "remote") + f" --add '{i}'")
+            Task.invoke(Spawner, TRANSMISSION.replace("daemon", "remote") + f" --add '{i}'", host=False)
         else: Tab.create(uri=(("file://" if not i.startswith(("file://", "https://", "http://")) else "") + i))
     return App.default.get_active_window().present()
 
