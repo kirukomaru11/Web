@@ -903,7 +903,6 @@ class Search(Adw.Bin):
             preview_text = GLib.markup_escape_text(preview_text.rsplit("/", 1)[-1])
         self.preview.set_label(preview_text if preview_text else "Search")
         self.autocomplete.set_text(t, p)
-        self.get_ancestor(Gtk.Revealer).set_reveal_child(True)
 
     def get_text(self, complete=True):
         s = self.text.get_text()
@@ -918,8 +917,7 @@ class Search(Adw.Bin):
         self.remove_css_class("editing")
         self.remove_css_class("preview")
         self.add_css_class(self.get_child().get_visible_child_name().lower())
-        self.get_ancestor(Gtk.Revealer).set_reveal_child(True)
-        if self.get_child().get_visible_child_name() == "Editing": Task.invoke(self.text.grab_focus)
+        if self.get_child().get_visible_child_name() == "Editing" and not self.get_root().fullscreen: Task.invoke(self.text.grab_focus)
 
 class ExtraSettings(Adw.PreferencesDialog):
     zoom = GObject.Property(type=Adw.SpinRow)
