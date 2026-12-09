@@ -85,9 +85,6 @@ class Window(DataWindow):
         for i in self.stack:
             i.bar = Adw.TabBar(autohide=i != bookmarks_view, view=i.get_child())
             i.bar.get_first_child().connect("notify::reveal-child", self.__class__.reveal_tab_bar)
-            if i == bookmarks_view:
-                i.bar.get_first_child().bind_property("reveal-child", self.stack.get_first_child().bar, "autohide", INVERT_BIND)
-                self.bind_property("second-view", i.bar.get_first_child(), "reveal-child", SYNC_BIND)
             self.wide.add_top_bar(i.bar)
             i.overview = Adw.TabOverview(child=multi if i == view else view.overview, enable_new_tab=True, view=i.bar.get_view(), secondary_menu=Window.menu)
             i.overview.connect("create-tab", self.__class__.overview_create_tab)
@@ -114,9 +111,15 @@ class Window(DataWindow):
             for i in v.restore(Tab): Tab.create(view=v, uri=i["URI"])
         for i in tabs: Tab.create(webview=i[0], view=self.stack.get_first_child() if i[1] == 0 else self.stack.get_last_child(), uri=i[2])
         if not self.stack.get_first_child().get_selected_page(): Tab.create(view=self.stack.get_first_child())
+        bookmarks_view.bar.get_first_child().bind_property("reveal-child", self.stack.get_first_child().bar, "autohide", INVERT_BIND)
+        bookmarks_view.bar.get_first_child().connect("notify::reveal-child", self.__class__.review_second_bar)
+        self.bind_property("second-view", bookmarks_view.bar.get_first_child(), "reveal-child", DEFAULT_BIND)
         self.present()
-        Task.invoke(bookmarks_view.bar.get_first_child().set_reveal_child, self.second_view)
         Task.invoke(UserContentManager.ublock_filters)
+
+    @staticmethod
+    def review_second_bar(r, *_):
+        if r.get_reveal_child() and r.get_root() and not r.get_root().second_view: r.set_reveal_child(False)
 
     def update_css_size(self, b):
         if not self.get_current_breakpoint(): self.add_css_class("small")
