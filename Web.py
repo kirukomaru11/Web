@@ -308,14 +308,13 @@ class Tab(DataWindowTabViewTab):
 
     @uri.setter
     def uri(self, value):
-        if self.uri == "Transmission":
-            self.update("URI", self.uri)
-            return
+        old_uri = self.uri
+        if value == old_uri or old_uri == "Transmission": return
         if value and "youtube.com" in value and "&pp=" in value:
             value = value.split("&pp=", 1)
             value = value[0] + (value[1].split("&", 1)[-1] if "&" in value[1] else "")
         self._uri = value or ""
-        self.update("URI", self.uri)
+        if self.get_root() and old_uri: self.update("URI", self.uri)
 
     properties = ["uri"]
 
@@ -373,7 +372,7 @@ class Tab(DataWindowTabViewTab):
         return t
 
     @staticmethod
-    def create(*_, view=False, webview=None, uri=False): return Tab(view=view, webview=False, uri=uri)
+    def create(*_, view=False, webview=False, uri=False): return Tab(view=view, webview=webview, uri=uri)
 
     @staticmethod
     def setup_menu(v, t):
