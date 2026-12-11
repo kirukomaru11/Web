@@ -496,7 +496,7 @@ class Tab(DataWindowTabViewTab):
 
     @staticmethod
     def operation(a, b=False, t=False):
-        view = a.get_parent() if isinstance(a, Adw.TabView) else App.default.get_active_window().stack.get_visible_child()
+        view = a.get_parent() if isinstance(a, Adw.TabView) else Window.current.stack.get_visible_child()
         if not t:
             t = b if isinstance(b, Adw.TabPage) else view.get_root().context_tab if "context" in a.get_name() else view.get_selected_page()
             t = t.get_child()
@@ -878,7 +878,7 @@ class Search(Adw.Bin):
 
     @staticmethod
     def focus(*_):
-        s = App.default.get_active_window().search
+        s = Window.current.search
         if not s.text.get_mapped(): s.toggle()
         Task.invoke(s.text.grab_focus)
         Task.invoke(s.text.select_region, 0, -1)
@@ -1121,7 +1121,7 @@ class SiteDataExceptions(Adw.Dialog):
         if not hasattr(App.default, "site_data_exceptions"):
             App.default.site_data_exceptions = SiteDataExceptions()
         if App.default.site_data_exceptions.get_mapped(): App.default.site_data_exceptions.close()
-        App.default.site_data_exceptions.present(App.default.get_active_window())
+        App.default.site_data_exceptions.present(Window.current)
 
     @staticmethod
     def remove_finish(a, r, e=None):
@@ -1272,7 +1272,7 @@ class Downloads(Gtk.Revealer):
 
     @staticmethod
     def decide_destination(d, suggested):
-        Gtk.FileDialog(initial_name=suggested).save(App.default.get_active_window(), None, Downloads.do_decide, d)
+        Gtk.FileDialog(initial_name=suggested).save(Window.current, None, Downloads.do_decide, d)
         return True
 
     @staticmethod
@@ -1444,7 +1444,7 @@ def open_uris(*_):
     Prompt(callback=do_open_uri, confirm_callback=False, heading="Open URIs", extra_child=group).present()
 
 def overview(*_):
-    visible_child = App.default.get_active_window().stack.get_visible_child()
+    visible_child = Window.current.stack.get_visible_child()
     visible_child.overview.set_open(not visible_child.overview.get_open())
 
 def reopen_tab(*_):
@@ -1514,7 +1514,7 @@ def open_files(files):
                 i = uri_decode(i)
             Task.invoke(Spawner, TRANSMISSION.replace("daemon", "remote") + f" --add '{i}'", host=False)
         else: Tab.create(uri=(("file://" if not i.startswith(("file://", "https://", "http://")) else "") + i))
-    return App.default.get_active_window().present()
+    return Window.current.present()
 
 INFO = {
     "ID": "io.github.kirukomaru11.Web",
