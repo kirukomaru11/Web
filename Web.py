@@ -19,6 +19,12 @@ print("WebKit version:", ".".join((str(i) for i in (WebKit.get_major_version(), 
 from gi.repository.Soup import tld_get_base_domain
 
 from re import compile as Regex
+from json import loads as json, dumps as json_string
+from sqlite3 import register_adapter
+
+register_adapter(dict, json_string)
+register_adapter(list, json_string)
+register_adapter(tuple, json_string)
 
 class Window(DataWindow):
     drop_target_gtypes = (Gdk.FileList, Gio.File, Gtk.Label)
@@ -165,7 +171,7 @@ class Window(DataWindow):
             t.get_child().webview.get_context().set_preferred_languages(t.get_child().webview.get_context().preferred_languages)
             t.get_child().webview.reload_bypass_cache()
             return True
-        if isinstance(self.get_focus(), Gtk.Editable) or isinstance(self.get_focus(), Gtk.TextView) or isinstance(self.get_focus(), WebKit.WebView): return
+        if isinstance(self.get_focus(), Gtk.Editable) or isinstance(self.get_focus(), Gtk.TextView) or isinstance(self.get_focus(), WebKit.WebView) or isinstance(self.get_focus(), WebKit.WebViewBase): return
         if Gdk.ModifierType.CONTROL_MASK in s and v == Gdk.KEY_v:
             c = self.get_display().get_clipboard()
             if c.get_formats().contain_gtype(Gdk.FileList):
@@ -319,8 +325,8 @@ class Tab(DataWindowTabViewTab):
     properties = ["uri"]
 
     closed = []
-    requests = {}
     history = {}
+    requests = {}
 
     muted = GObject.Property(type=bool, default=False)
     ephemeral = GObject.Property(type=bool, default=False)
@@ -419,6 +425,7 @@ class Tab(DataWindowTabViewTab):
         self.webview.set_zoom_level(ExtraSettings.instance.zoom.get_value())
         self.webview.set_background_color(ExtraSettings.instance.background_color.get_rgba())
         self.webview.connect("permission-request", self.__class__.permission_request)
+        self.webview.connect("query-permission-state", self.__class__.permission_query)
         self.webview.connect("load-changed", self.__class__.load_changed)
         self.webview.connect("load-failed", self.__class__.load_failed)
         self.webview.connect("decide-policy", self.__class__.decide_policy)
@@ -619,26 +626,83 @@ class Tab(DataWindowTabViewTab):
         Task.invoke(self.sync)
 
     @staticmethod
-    def permission_request(v, request):
-        u = v.get_uri().split("://", 1)[-1].split("/", 1)[0]
-        Tab.requests.setdefault(u, {})
-        n = " ".join(CAMEL_CASE_SPLIT.findall(str(request).split("WebKit.",1)[-1].split("PermissionRequest", 1)[0]))
-        if n in Tab.requests[u]:
-            if Tab.requests[u][n].allowed: request.allow()
-            else: request.deny()
-        else:
-            p = Prompt(heading="Permission Request", body=f"{u} is asking for {n} permission", callback=Tab.handle_request, responses=("deny", "allow"), confirm_callback=False)
-            Tab.requests[u][n] = request
+    def get_domain(view):
+        uri = view.get_uri().split("://", 1)[-1].split("/", 1)[0]
+        try:
+            domain = tld_get_base_domain(uri).replace("www.", "")
+        except:
+            domain = uri
+        return domain
+
+    @staticmethod
+    def permission_request(view, request):
+        request.domain = Tab.get_domain(view)
+        request.name = request.__class__.__name__.split(".", 1)[-1].split("PermissionRequest", 1)[0]
+        request.name = "".join([(" " + i if i.isupper() and not n > len(request.name) and not request.name[n + 1].isupper() else i) for n, i in enumerate(request.name)]).strip()
+        request.args = {"table": "Permissions", "conds": (request.domain, request.name), "conditions": "Domain = ? AND Name = ?"}
+        Tab.requests.setdefault(request.domain, {})
+        if App.default.data.exists(**request.args):
+            Tab.requests[request.domain][request.name] = bool(App.default.data.read(column="Allowed", **request.args))
+        v = Tab.requests[request.domain].get(request.name, None)
+        if v == None:
+            p = Prompt(heading="Permission Request", body=f"{request.domain}\n{request.name} permission", callback=Tab.handle_request, responses=("deny", "allow"), confirm_callback=False)
+            Tab.requests[request.domain][request.name] = request
             p.request = request
-            p.present(v.get_root())
+            p.present(view.get_root())
+        else:
+            if (v.allowed if hasattr(v, "allowed") else v): request.allow()
+            else: request.deny()
+        return True
+
+    @staticmethod
+    def permission_query(view, query):
+        domain = Tab.get_domain(view)
+        Tab.requests.setdefault(domain, {})
+        name, n, s = "", query.get_name(), WebKit.PermissionState.PROMPT
+        if domain in (DataSetting["SiteDataExceptions"] or "").split(", "):
+            if n == "clipboard-read" or n == "clipboard-write":
+                name = "Clipboard"
+            elif n == "device-info":
+                name = "Device Info"
+            elif n == "geolocation":
+                name = "Geolocation"
+            elif n == "media-key-system":
+                name = "Media Key System"
+            elif n == "notifications":
+                name = "Notification"
+            elif n == "pointer-lock":
+                name = "Pointer Lock"
+            elif n == "camera" or n == "microphone":
+                name = "User Media"
+            elif n == "website-data-access":
+                name = "Website Data Access"
+            elif n == "xr-spatial-tracking":
+                name = "XR"
+            if name:
+                args = {"table": "Permissions", "conds": (domain, name), "conditions": "Domain = ? AND Name = ?"}
+                if not name in Tab.requests[domain] and App.default.data.exists(**args):
+                    Tab.requests[domain][name] = bool(App.default.data.read(column="Allowed", **args))
+                if name in Tab.requests[domain]:
+                    v = Tab.requests[domain][name]
+                    s = WebKit.PermissionState.GRANTED if (v.allowed if hasattr(v, "allowed") else v) else WebKit.PermissionState.DENIED
+        query.finish(s)
         return True
 
     @staticmethod
     def handle_request(d, r):
-        d.request.allowed = r == "allow"
-        if d.request.allowed: d.request.allow()
-        else: d.request.deny()
-        d.request = None
+        request = d.request
+        del d.request
+        request.allowed = r == "allow"
+        if request.allowed: request.allow()
+        else: request.deny()
+        if request.domain in (DataSetting["SiteDataExceptions"] or "").split(", "):
+            App.default.data.set_default(names=("Domain", "Name", "Allowed"), values=(request.domain, request.name, request.allowed), **request.args)
+            App.default.data.update(column="Allowed", value=request.allowed, **request.args)
+
+class Permissions:
+    properties = ["domain", "name", "allowed"]
+    properties_extra = {"Domain": "TEXT", "Name": "TEXT", "Allowed": "INTEGER"}
+    indexes = [("domain", "name")]
 
 class History(ListObject):
     title = GObject.Property(type=str)
@@ -893,9 +957,10 @@ class Search(Adw.Bin):
         if is_online(t):
             preview_text = preview_text.split("/", 1)[0]
             try:
-                domain = tld_get_base_domain(preview_text)
-                d, e = domain.replace("www.", "").split(".", 1)
-                preview_text = (d + f"<span alpha='50%'>.{e}</span>").join([f"<span alpha='50%'>{i}</span>" for i in preview_text.rsplit(domain, 1)]).replace("<span alpha='50%'>www.</span>", "")
+                domain = tld_get_base_domain(preview_text).replace("www.", "")
+                preview_text = preview_text.replace("www.", "")
+                d, e = domain.split(".", 1)
+                preview_text = (f"<span alpha='50%'>{preview_text.rsplit(domain, 1)[0]}</span>" if preview_text.rsplit(domain, 1) else "") + d + (f"<span alpha='50%'>.{e}</span>" if e else "")
             except Exception as e:
                 print(e)
                 preview_text = GLib.markup_escape_text(t.split("://", 1)[-1].split("/", 1)[0])
@@ -1102,7 +1167,7 @@ class SiteDataExceptions(Adw.Dialog):
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(Adw.HeaderBar())
         super().__init__(title="Site Data Exceptions", content_height=600, content_width=600, child=Adw.ToastOverlay(child=toolbar))
-        t = DataSetting["SiteDataExceptions"]
+        t = DataSetting["SiteDataExceptions"] or ""
         self.tags = TagRow(title="Site", tags=t.split(", ") if t else [])
         self.tags.connect("notify::tags", self.__class__.tags_changed)
         group = Adw.PreferencesGroup()
@@ -1130,7 +1195,10 @@ class SiteDataExceptions(Adw.Dialog):
 
     @staticmethod
     def finish_fetch(a, r, e=None):
-        data = [i for i in a.fetch_finish(r) if not i.get_name() in (DataSetting["SiteDataExceptions"] or "").split(", ")]
+        exceptions = (DataSetting["SiteDataExceptions"] or "").split(", ")
+        for i in App.default.data.read(table="Permissions", force_tuple=True, return_dict=True):
+            if not any(it in i["Domain"] for it in exceptions): App.default.data.delete(table="Permissions", conds=(i["Domain"],), conditions="Domain = ?")
+        data = [i for i in a.fetch_finish(r) if not any(it in i.get_name() for it in exceptions)]
         if data: a.remove(WebKit.WebsiteDataTypes.ALL, data, None, SiteDataExceptions.remove_finish, e)
         elif e: e.set()
 
@@ -1248,7 +1316,6 @@ class Download(ListItem):
         if not self.item.get_estimated_progress() == 1.0: self.item.cancel()
         Downloads.downloads.remove(self.item)
 
-
 class Downloads(Gtk.Revealer):
     downloads = List(WebKit.Download)
 
@@ -1305,6 +1372,7 @@ class WebContext:
             if cls.memory_pressure_settings: kwargs.setdefault("memory_pressure_settings", cls.memory_pressure_settings)
             kwargs.setdefault("time_zone_override", None)
         self = WebKit.WebContext(**kwargs)
+        cls.do_initialize_notification_permissions(self)
         if hasattr(cls, "_default"):
             self.set_automation_allowed(cls._default.is_automation_allowed())
             self.set_cache_model(cls._default.get_cache_model())
@@ -1314,6 +1382,21 @@ class WebContext:
             self.set_spell_checking_languages(cls._default.get_spell_checking_languages())
             self.set_web_process_extensions_directory(App.default.data_folder.get_path())
         return self
+
+    @staticmethod
+    def do_initialize_notification_permissions(context):
+        allowed = []
+        denied = []
+        saved = {i["Domain"]: i["Allowed"] for i in App.default.data.read(table="Permissions", conds=("Notification",), conditions="Name = ?", force_tuple=True, return_dict=True)}
+        for domain, permissions in Tab.requests.items():
+            if "Notification" in permissions:
+                v = permissions["Notification"]
+                saved[domain] = v.allowed if hasattr(v, "allowed") else v
+        for k, v in saved.items():
+            l = allowed if v else denied
+            l.append(WebKit.SecurityOrigin.new_for_uri("https://" + k))
+            l.append(WebKit.SecurityOrigin.new_for_uri("http://" + k))
+        context.initialize_notification_permissions(allowed, denied)
 
 class NetworkSession:
     @classproperty
@@ -1405,7 +1488,6 @@ class UserContentManager:
         Online.headers.setdefault("User-Agent", "Web")
         result = Online.Request("https://api.github.com/repos/bnema/ublock-webkit-filters/releases/latest")
         if result:
-            from json import loads as json
             from hashlib import file_digest
             result = json(result)
             done = False
@@ -1413,9 +1495,9 @@ class UserContentManager:
                 if i.get("name", "none") in files:
                     file = Path(f, i["name"])
                     if not exists(file) or i["digest"].split(":", 1)[-1] != file_digest(open(file, "rb"), "sha256").hexdigest():
-                        done = True
                         Task.invoke(Toast, "Fetching uBlock Filters...")
-                        set_contents(file, contents=Online.Request(i["browser_download_url"]))
+                        done = Online.Request(i["browser_download_url"])
+                        if done: set_contents(file, contents=done)
             if done: Task.invoke(Toast, "uBlock Filters updated")
         else: Task.invoke(Toast, "Couldn't fetch uBlock Filters")
 
@@ -1576,8 +1658,6 @@ search > stack > text { margin: 0px 10px; }
 :drop(active) label.highlight { box-shadow: 0 0 0 1px var(--accent-bg-color) inset; }
 """
 
-CAMEL_CASE_SPLIT = Regex(r"[A-Z](?:[a-z]+|[A-Z]*(?=[A-Z]|$))")
-
 SHORTCUTS = {
         "Tabs": {
             "New": "app.new-tab",
@@ -1606,7 +1686,7 @@ SHORTCUTS = {
         }
 }
 
-DATA_INIT = (SearchObject, DataSetting, Tab, Window)
+DATA_INIT = (SearchObject, DataSetting, Permissions, Tab, Window)
 
 ACTIONS = [
     ("open-transmission", open_transmission),
