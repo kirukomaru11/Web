@@ -1,6 +1,7 @@
 from os import environ
 
-environ["XDG_DATA_HOME"] = (environ.get("XDG_DATA_HOME", False) or (environ.get("HOME", f"/home/{environ.get('USER', 'user')}") + "/.local/share")) + "/Web"
+if not environ.get("FLATPAK_ID", None):
+    environ["XDG_DATA_HOME"] = (environ.get("XDG_DATA_HOME", False) or (environ.get("HOME", f"/home/{environ.get('USER', 'user')}") + "/.local/share")) + "/Web"
 
 try:
     from Utils import *
@@ -17,14 +18,6 @@ from gi.repository import WebKit
 print("WebKit version:", ".".join((str(i) for i in (WebKit.get_major_version(), WebKit.get_minor_version(), WebKit.get_micro_version()))))
 
 from gi.repository.Soup import tld_get_base_domain
-
-from re import compile as Regex
-from json import loads as json, dumps as json_string
-from sqlite3 import register_adapter
-
-register_adapter(dict, json_string)
-register_adapter(list, json_string)
-register_adapter(tuple, json_string)
 
 class Window(DataWindow):
     drop_target_gtypes = (Gdk.FileList, Gio.File, Gtk.Label)
@@ -121,7 +114,7 @@ class Window(DataWindow):
         bookmarks_view.bar.get_first_child().connect("notify::reveal-child", self.__class__.review_second_bar)
         self.bind_property("second-view", bookmarks_view.bar.get_first_child(), "reveal-child", DEFAULT_BIND)
         self.present()
-        Task.invoke(UserContentManager.ublock_filters)
+        Task.invoke(UserContentManager.update)
 
     @staticmethod
     def review_second_bar(r, *_):
@@ -1430,76 +1423,87 @@ class UserContentManager:
         cls._default = WebKit.UserContentManager.new()
         return cls._default
 
-    @staticmethod
-    def do_fetch_identifiers(a, r, clear=False):
+    @classmethod
+    def update(cls):
         UserContentManager.default.remove_all_scripts()
         UserContentManager.default.remove_all_filters()
         UserContentManager.default.remove_all_style_sheets()
-        identifiers = a.fetch_identifiers_finish(r)
-        for i in identifiers:
-            if clear: a.remove(i, None, UserContentManager.do_remove)
-            else: a.load(i, None, UserContentManager.load_add_filter)
-        f = Path(App.default.data_folder, "filters")
-        if exists(f):
-            for i in list_dir(f):
-                if i in identifiers: continue
-                a.save_from_file(i, Gio.File.new_for_path(Path(f, i)), None, UserContentManager.save_add_filter)
-        l = []
-        for i in list_dir(App.default.data_folder):
-            if i.endswith(".css"): l.append(Path(App.default.data_folder, i))
+
+        l = [Path(App.default.data_folder, i) for i in list_dir(App.default.data_folder) if i.endswith(".css")]
         f = Path(App.default.data_folder, "styles")
-        if exists(f):
-            for i in list_dir(f): l.append(Path(f, i))
+        l.extend([Path(f, i) for i in (list_dir(f) if exists(f) else [])])
         for i in l: UserContentManager.default.add_style_sheet(WebKit.UserStyleSheet.new(get_contents(i).decode(), WebKit.UserContentInjectedFrames.ALL_FRAMES, WebKit.UserStyleLevel.USER))
-        l = []
-        for i in list_dir(App.default.data_folder):
-            if i.endswith(".js"): l.append(Path(App.default.data_folder, i))
+
+        l = [Path(App.default.data_folder, i) for i in list_dir(App.default.data_folder) if i.endswith(".js")]
         f = Path(App.default.data_folder, "scripts")
-        if exists(f):
-            for i in list_dir(f): l.append(Path(f, i))
+        l.extend([Path(f, i) for i in (list_dir(f) if exists(f) else [])])
         for i in l: UserContentManager.default.add_script(WebKit.UserScript.new(get_contents(i).decode(), WebKit.UserContentInjectedFrames.ALL_FRAMES, WebKit.UserScriptInjectionTime.START))
 
-    @staticmethod
-    def do_remove(a, r): a.remove_finish(r)
+        Task(cls.filters).start()
 
     @staticmethod
-    def load_add_filter(a, r):
-        try: UserContentManager.default.add_filter(a.load_finish(r))
-        except: pass
+    def do_fetch_identifiers(a, r, e):
+        a.identifiers = a.fetch_identifiers_finish(r)
+        e.set()
 
     @staticmethod
-    def save_add_filter(a, r):
-        try: UserContentManager.default.add_filter(a.save_from_file_finish(r))
-        except: pass
+    def save_finish(a, r, i): UserContentManager.default.add_filter(a.save_finish(r))
 
     @staticmethod
-    def ublock_filters(*_):
+    def save_from_file_finish(a, r, i): UserContentManager.default.add_filter(a.save_from_file_finish(r))
+
+    @staticmethod
+    def remove_finish(a, r, e):
+        a.remove_finish(r)
+        e.set()
+
+    @staticmethod
+    def load_finish(a, r): UserContentManager.default.add_filter(a.load_finish(r))
+
+    @classmethod
+    def filters(cls):
         f = Path(CACHE, "webkitgtk", "filters")
-        files = ("combined-part1.json", "combined-part2.json")
-        if App.default.lookup_action("ublock-filters").get_state().unpack(): Task(UserContentManager.do_ublock_filters,f, files).start()
-        else:
-            for i in files:
-                i = Path(f, i)
-                if exists(i): delete(i)
-        WebKit.UserContentFilterStore.new(f).fetch_identifiers(None, UserContentManager.do_fetch_identifiers, True)
-
-    @staticmethod
-    def do_ublock_filters(f, files):
-        Online.headers.setdefault("User-Agent", "Web")
-        result = Online.Request("https://api.github.com/repos/bnema/ublock-webkit-filters/releases/latest")
-        if result:
-            from hashlib import file_digest
-            result = json(result)
-            done = False
-            for i in result.get("assets", []):
-                if i.get("name", "none") in files:
-                    file = Path(f, i["name"])
-                    if not exists(file) or i["digest"].split(":", 1)[-1] != file_digest(open(file, "rb"), "sha256").hexdigest():
-                        Task.invoke(Toast, "Fetching uBlock Filters...")
+        store = WebKit.UserContentFilterStore.new(f)
+        e = Event()
+        store.fetch_identifiers(None, cls.do_fetch_identifiers, e)
+        e.wait()
+        if App.default.lookup_action("ublock-filters").get_state().unpack():
+            from json import loads as json, dumps as json_string
+            filters = {k: v for k, v in json(DataSetting["Filters"] or "{}").items() if k in store.identifiers}
+            Online.headers.setdefault("User-Agent", "Web")
+            try:
+                result = Online.Request("https://api.github.com/repos/bnema/ublock-webkit-filters/releases/latest")
+                result = json(result) if result else None
+            except Exception as e:
+                print(e)
+                result = None
+            if isinstance(result, dict) and "assets" in result:
+                done = False
+                for i in result["assets"]:
+                    if i.get("name", "") in UBLOCK_FILTERS and filters.get(i["name"], "") != i["digest"].split(":", 1)[-1]:
+                        filters[i["name"]] = i["digest"].split(":", 1)[-1]
+                        Task.invoke(Toast, f"Fetching uBlock {i['name']}")
                         done = Online.Request(i["browser_download_url"])
-                        if done: set_contents(file, contents=done)
-            if done: Task.invoke(Toast, "uBlock Filters updated")
-        else: Task.invoke(Toast, "Couldn't fetch uBlock Filters")
+                        if done:
+                            if i["name"] in store.identifiers: store.identifiers.remove(i["name"])
+                            Task.invoke(store.save, i["name"], GLib.Bytes.new(done), None, cls.save_finish, i["name"])
+                if done: Task.invoke(Toast, "uBlock Filters updated")
+            else: Task.invoke(Toast, "Couldn't fetch uBlock Filters")
+            DataSetting["Filters"] = json_string(filters)
+            store.to_remove = [i for i in store.identifiers if not i in filters]
+        else:
+            store.to_remove = store.identifiers
+        f = Path(App.default.data_folder, "filters")
+        l = list_dir(f) if exists(f) else []
+        for i in store.to_remove:
+            if i in l: continue
+            e = Event()
+            store.remove(i, None, cls.remove_finish, e)
+            e.wait()
+            if i in store.identifiers: store.identifiers.remove(i)
+        f = Path(App.default.data_folder, "filters")
+        for i in l: Task.invoke(store.save_from_file, i, Gio.File.new_for_path(Path(f, i)), None, cls.save_from_file_finish, i)
+        for i in store.identifiers: store.load(i, None, cls.load_finish)
 
 def id_sort(i): return i["ID"]
 
@@ -1706,6 +1710,8 @@ ACTIONS = [
 
 for i in ("move-tab", "close-tab", "mute-tab", "copy-tab", "tab-switch-session", "tab-unload", "set-user-agent", "set-preferred-languages", "set-time-zone-override"): ACTIONS.append((f"context-{i}", Tab.operation))
 
+UBLOCK_FILTERS = (GLib.getenv("UBLOCK_FILTERS") or "combined-part1.json,combined-part2.json").split(",")
+
 def main():
     App(info=INFO,
        shortcuts=SHORTCUTS,
@@ -1714,10 +1720,10 @@ def main():
        activate=activate,
        shutdown=shutdown,
        window_removed=window_removed,
-       data_folder=Gio.File.new_for_path(get_parent(DATA)),
+       data_folder=None if FLATPAK_ID else Gio.File.new_for_path(get_parent(DATA)),
        actions=ACTIONS)
     for i, v in {"uBlock Filters": False}.items(): DataSetting.persist_action(App.default, i, i, v)
-    App.default.lookup_action("ublock-filters").connect("notify::state", UserContentManager.ublock_filters)
+    App.default.lookup_action("ublock-filters").connect("notify::state", UserContentManager.update)
     App.default.add_action(Gio.SimpleAction.new("context-search", get_variant("").get_type()))
     App.default.lookup_action("context-search").connect("activate", Tab.context_search)
     UserContentManager()
