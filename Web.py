@@ -42,7 +42,7 @@ class Window(DataWindow):
             a = {}
             if exists(TRANSMISSION):
                 a["Open Transmission"] = "open-transmission"
-            a.update({"uBlock Filters": "ublock-filters", "Extra Settings": "extra-settings", "WebKit Features": "webkit-features", "Site Data Exceptions": "site-data-exceptions"})
+            a.update({"uBlock Filters": "ublock-filters", "Tab Icons": "tab-icons", "Extra Settings": "extra-settings", "WebKit Features": "webkit-features", "Site Data Exceptions": "site-data-exceptions"})
             self.__class__.menu = Menu({"!a": Menu({"Open URIs": "open-uris"}), "!b": Menu({"Fullscreen": "win.fullscreen", "Find Bar": "win.find-bar", "Second View": "win.second-view", "New Window": "new-window", "View Open Tabs": "overview", "Reopen Closed Tab": "reopen-tab"}), "!c": Menu(a), "!d": App.default.default_menu})
         super().__init__(data)
         self.stack = Gtk.Stack()
@@ -350,6 +350,9 @@ class Tab(DataWindowTabViewTab):
         self.setup_view()
 
     def unload(self, force=False):
+        if self.get_mapped() and getattr(self.get_root(), "theme_bind", None):
+            self.get_root().theme_bind.unbind()
+            self.get_root().theme_bind = None
         self.set_child(None)
         if self.uri == "Transmission": close_transmission()
         if self.webview:
@@ -392,7 +395,12 @@ class Tab(DataWindowTabViewTab):
         if not self.get_mapped(): return
         w = self.get_root()
         if not w or w.stack.get_visible_child().get_selected_page() != self.tab: return
+        b = getattr(w, "theme_bind", None)
+        if b:
+            b.unbind()
+            w.theme_bind = None
         if not self.webview: return
+        w.theme_bind = self.webview.bind_property("theme-color", App.default, "theme-color", DEFAULT_BIND)
         if self.webview.get_uri():
             self.uri = WebKit.uri_for_display(self.webview.get_uri())
         if hasattr(w.bar, "bind"): w.bar.bind.unbind()
@@ -410,9 +418,9 @@ class Tab(DataWindowTabViewTab):
         elif self.get_child() != self.webview: self.set_child(self.webview)
 
     def setup_view(self, webview=None, **kwargs):
-        for i, v in {"user_content_manager": UserContentManager(), "web_context": WebContext.default, "settings": WebKitFeatures.settings.default, "network_session": NetworkSession(ephemeral=self.ephemeral)}.items(): kwargs.setdefault(i, v)
+        for i, v in {"automation_presentation_type": WebKit.AutomationBrowsingContextPresentation.TAB, "user_content_manager": UserContentManager(), "web_context": WebContext.default, "settings": WebKitFeatures.settings.default, "network_session": NetworkSession(ephemeral=self.ephemeral)}.items(): kwargs.setdefault(i, v)
         kwargs["web_context"].set_preferred_languages(kwargs["web_context"].preferred_languages)
-        self.webview = WebKit.WebView(related_view=webview) if webview else WebKit.WebView(**kwargs)
+        self.webview = WebKit.WebView(automation_presentation_type=kwargs["automation_presentation_type"], related_view=webview) if webview else WebKit.WebView(**kwargs)
         self.webview.tab = self
         self.webview.related_view = webview
         self.webview.set_zoom_level(ExtraSettings.instance.zoom.get_value())
@@ -424,7 +432,7 @@ class Tab(DataWindowTabViewTab):
         self.webview.connect("decide-policy", self.__class__.decide_policy)
         self.webview.connect("context-menu", self.__class__.view_context_menu)
         self.webview.connect("create", self.__class__.webview_create)
-        self.webview_binds = (self.bind_property("muted", self.webview, "is-muted", DEFAULT_BIND), self.webview.bind_property("title", self.tab, "title", DEFAULT_BIND, self.__class__.convert_title), self.webview.bind_property("is-loading", self.tab, "loading", DEFAULT_BIND))
+        self.webview_binds = (self.bind_property("muted", self.webview, "is-muted", DEFAULT_BIND), self.webview.bind_property("title", self.tab, "title", DEFAULT_BIND, self.__class__.convert_title), self.webview.bind_property("is-loading", self.tab, "loading", DEFAULT_BIND), self.webview.bind_property("page-icons", self.tab, "icon", DEFAULT_BIND, self.__class__.icon_bind))
         if self.uri == "Transmission":
             if not hasattr(App, self.uri):
                 App.Transmission = GLib.spawn_async([TRANSMISSION, "-f"], envp=[f"{i}={App.default.data_folder.get_path()}" for i in ("HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")], flags=GLib.SpawnFlags.DEFAULT | GLib.SpawnFlags.CHILD_INHERITS_STDERR | GLib.SpawnFlags.CHILD_INHERITS_STDOUT)[0]
@@ -434,6 +442,9 @@ class Tab(DataWindowTabViewTab):
         Task.invoke(self.webview.load_uri, u)
         if self.uri == "Transmission":
             self.loaded_sig = self.tab.connect("notify::loading", self.__class__.do_load_transmission)
+
+    @staticmethod
+    def icon_bind(b, v): return next((v.get(i) for i in range(v.get_length())), None) if v else None
 
     @staticmethod
     def do_load_transmission(tab, prop):
@@ -516,9 +527,9 @@ class Tab(DataWindowTabViewTab):
             p.present(t.get_root())
         if "set-user-agent" in a.get_name():
             p = EntryPrompt(heading="User Agent", callback=Tab.do_user_agent)
-            if t.webview: p.set_text(t.webview.get_settings().get_user_agent())
             p.tab = t
             p.present(t.get_root())
+            if t.webview and t.webview.get_website_policies(): p.set_text(t.webview.get_website_policies().get_custom_user_agent())
         if "set-time-zone-override" in a.get_name():
             p = EntryPrompt(heading="Time Zone", callback=Tab.do_time_zone)
             if t.webview: p.set_text(t.webview.get_context().get_property("time-zone-override"))
@@ -541,13 +552,8 @@ class Tab(DataWindowTabViewTab):
     @staticmethod
     def do_user_agent(d):
         t = d.tab
-        if not t.webview: t.setup_view()
-        s = WebKit.Settings()
-        for i in ExtraSettings.settings.list_properties():
-            if any(it in i.flags for it in (GObject.ParamFlags.DEPRECATED, GObject.ParamFlags.CONSTRUCT_ONLY)): continue
-            if i.name == "user-agent": s.set_property(i.name, d.get_text() or None)
-            else: ExtraSettings.settings.bind_property(i.name, s, i.name, DEFAULT_BIND)
-        t.webview.set_settings(s)
+        t.unload()
+        t.setup_view(website_policies=WebKit.WebsitePolicies(custom_user_agent=d.get_text()))
 
     @staticmethod
     def do_preferred_languages(d):
@@ -1396,6 +1402,7 @@ class NetworkSession:
     def default(cls):
         if hasattr(cls, "_default"): return cls._default
         cls._default = WebKit.NetworkSession.new(App.default.data_folder.peek_path())
+        cls._default.get_website_data_manager().set_favicons_enabled(App.default.lookup_action("tab-icons").get_state().unpack())
         if WebContext.memory_pressure_settings: cls._default.set_memory_pressure_settings(WebContext.memory_pressure_settings)
         cls._default.set_persistent_credential_storage_enabled(False)
         cls._default.set_tls_errors_policy(WebKit.TLSErrorsPolicy.IGNORE)
@@ -1406,6 +1413,7 @@ class NetworkSession:
     def __new__(cls, ephemeral=False):
         if ephemeral:
             self = WebKit.NetworkSession.new_ephemeral()
+            self.get_website_data_manager().set_favicons_enabled(cls.default.get_website_data_manager().get_favicons_enabled())
             if WebContext.memory_pressure_settings: self.set_memory_pressure_settings(WebContext.memory_pressure_settings)
             self.set_persistent_credential_storage_enabled(False)
             self.set_tls_errors_policy(WebKit.TLSErrorsPolicy.IGNORE)
@@ -1413,6 +1421,13 @@ class NetworkSession:
         else:
             self = cls.default
         return self
+
+    @staticmethod
+    def tab_icons_changed(*_):
+        NetworkSession.default.get_website_data_manager().set_favicons_enabled(App.default.lookup_action("tab-icons").get_state().unpack())
+        for i in Tab.get_all():
+            i.tab.set_icon(None)
+            if i.webview and i.webview.get_network_session() != NetworkSession.default: i.webview.get_network_session().get_website_data_manager().set_favicons_enabled(NetworkSession.default.get_website_data_manager().get_favicons_enabled())
 
 class UserContentManager:
     def __new__(cls): return cls.default
@@ -1505,19 +1520,54 @@ class UserContentManager:
         for i in l: Task.invoke(store.save_from_file, i, Gio.File.new_for_path(Path(f, i)), None, cls.save_from_file_finish, i)
         for i in store.identifiers: store.load(i, None, cls.load_finish)
 
-def id_sort(i): return i["ID"]
+class App(App):
+    theme_color = GObject.Property(type=Gdk.RGBA)
 
-def activate(a):
-    if a.get_active_window(): a.get_active_window().present()
-    else: return open_files(ARGS[1:])
+    def activate(self):
+        if self.get_active_window(): self.get_active_window().present()
+        else: return open_files(ARGS[1:])
+
+    def file_open(a, files, *_): open_files(files)
+
+    def do_shutdown(self):
+        e = Event()
+        SiteDataExceptions.clear(e)
+        e.wait()
+        App.default.data.data.close()
+        self.quit()
+        App.default.quit()
+        close_transmission()
+        if not GLib.getenv("FLATPAK_ID"):
+            Spawner("killall -9 WebKitWebProcess")
+            Spawner("killall -9 WebKitNetworkProcess")
+
+    def start_shutdown(self): Task(App.do_shutdown, self).start()
+
+    def shutdown(self):
+        for i in Tab.get_all(): i.unload(force=True)
+        app = Gio.Application.new(None, Gio.ApplicationFlags.DEFAULT_FLAGS)
+        app.connect("activate", App.start_shutdown)
+        app.hold()
+        app.run()
+
+    def window_removed(self, w):
+        if not isinstance(w, Window): return
+        for v in w.stack:
+            for i in v: i.unload(force=True)
+        if not self.get_active_window(): return
+        App.default.data.delete(table="Windows", conditions="ID = ?", conds=(w.get_id(),))
+
+def theme_bind(b, v):
+    v = v.to_string() if v else ""
+    return f":root {{ --theme-color: {v}; }}" if v else ""
+
+def id_sort(i): return i["ID"]
 
 def bitwise_or_loop(vals):
     acc = 0
     for v in vals:
         acc |= v
     return acc
-
-def file_open(a, files, *_): open_files(files)
 
 def do_open_uri(p, r):
     if r != "confirm": return
@@ -1538,34 +1588,6 @@ def reopen_tab(*_):
         while p in Tab.closed: Tab.closed.remove(p)
         Tab.create(uri=p)
         App.default.lookup_action("reopen-tab").set_enabled(bool(Tab.closed))
-
-def window_removed(a, w):
-    if not isinstance(w, Window): return
-    for v in w.stack:
-        for i in v: i.unload(force=True)
-    if not a.get_active_window(): return
-    App.default.data.delete(table="Windows", conditions="ID = ?", conds=(w.get_id(),))
-
-def do_shutdown(a):
-    e = Event()
-    SiteDataExceptions.clear(e)
-    e.wait()
-    App.default.data.data.close()
-    a.quit()
-    App.default.quit()
-    close_transmission()
-    if not GLib.getenv("FLATPAK_ID"):
-        Spawner("killall -9 WebKitWebProcess")
-        Spawner("killall -9 WebKitNetworkProcess")
-
-def start_shutdown(a): Task(do_shutdown, a).start()
-
-def shutdown(a):
-    for i in Tab.get_all(): i.unload(force=True)
-    app = Gio.Application.new(None, Gio.ApplicationFlags.DEFAULT_FLAGS)
-    app.connect("activate", start_shutdown)
-    app.hold()
-    app.run()
 
 def close_transmission(*_):
     Spawner(TRANSMISSION.replace("daemon", "remote") + " --exit", host=False)
@@ -1716,14 +1738,16 @@ def main():
     App(info=INFO,
        shortcuts=SHORTCUTS,
        data=DATA_INIT,
-       file_open=file_open,
-       activate=activate,
-       shutdown=shutdown,
-       window_removed=window_removed,
+       file_open=App.file_open,
+       activate=App.activate,
+       shutdown=App.shutdown,
+       window_removed=App.window_removed,
        data_folder=None if FLATPAK_ID else Gio.File.new_for_path(get_parent(DATA)),
        actions=ACTIONS)
-    for i, v in {"uBlock Filters": False}.items(): DataSetting.persist_action(App.default, i, i, v)
+    App.default.bind_property("theme-color", CSS(), "css", DEFAULT_BIND, theme_bind)
+    for i, v in {"uBlock Filters": False, "Tab Icons": False}.items(): DataSetting.persist_action(App.default, i, i, v)
     App.default.lookup_action("ublock-filters").connect("notify::state", UserContentManager.update)
+    App.default.lookup_action("tab-icons").connect("notify::state", NetworkSession.tab_icons_changed)
     App.default.add_action(Gio.SimpleAction.new("context-search", get_variant("").get_type()))
     App.default.lookup_action("context-search").connect("activate", Tab.context_search)
     UserContentManager()
