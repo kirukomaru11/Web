@@ -428,6 +428,7 @@ class Tab(DataWindowTabViewTab):
         self.webview.set_background_color(ExtraSettings.instance.background_color.get_rgba())
         self.webview.connect("enter-fullscreen", return_true)
         self.webview.connect("leave-fullscreen", return_true)
+        self.webview.connect("script-dialog", self.__class__.script_dialog)
         self.webview.connect("permission-request", self.__class__.permission_request)
         self.webview.connect("query-permission-state", self.__class__.permission_query)
         self.webview.connect("load-changed", self.__class__.load_changed)
@@ -445,6 +446,39 @@ class Tab(DataWindowTabViewTab):
         Task.invoke(self.webview.load_uri, u)
         if self.uri == "Transmission":
             self.loaded_sig = self.tab.connect("notify::loading", self.__class__.do_load_transmission)
+
+    @staticmethod
+    def script_dialog(view, dialog):
+        t = dialog.get_dialog_type()
+        p = None
+        if t == WebKit.ScriptDialogType.ALERT:
+            p = Toast(dialog.get_message(), timeout=0)
+        if t == WebKit.ScriptDialogType.CONFIRM:
+            p = Prompt(confirm_callback=False, callback=Tab.answer_script_dialog, heading=dialog.get_message())
+        if t == WebKit.ScriptDialogType.PROMPT:
+            p = EntryPrompt(confirm_callback=False, callback=Tab.answer_script_dialog, default_text=dialog.prompt_get_default_text(), heading=dialog.get_message())
+        if t == WebKit.ScriptDialogType.BEFORE_UNLOAD_CONFIRM:
+            p = Prompt(confirm_callback=False, callback=Tab.answer_script_dialog, responses=("stay", "leave"), appearance=Adw.ResponseAppearance.DESTRUCTIVE)
+        if hasattr(p, "present"):
+            p.present(view.get_root())
+            p.dialog = dialog
+        if hasattr(p, "dismiss"):
+            p.connect("dismissed", Tab.toast_dismissed)
+            p.dialog = dialog
+        return bool(p)
+
+    @staticmethod
+    def toast_dismissed(t):
+        t.dialog.close()
+        del t.dialog
+
+    @staticmethod
+    def answer_script_dialog(d, r):
+        if isinstance(d, EntryPrompt):
+            if r != "cancel": d.dialog.prompt_set_text(d.get_text())
+        elif len(d.responses) > 1: d.dialog.confirm_set_confirmed(r in ("stay", "confirm"))
+        d.dialog.close()
+        del d.dialog
 
     @staticmethod
     def icon_bind(b, v): return next((v.get(i) for i in range(v.get_length())), None) if v else None
@@ -529,10 +563,9 @@ class Tab(DataWindowTabViewTab):
             p.tab = t
             p.present(t.get_root())
         if "set-user-agent" in a.get_name():
-            p = EntryPrompt(heading="User Agent", callback=Tab.do_user_agent)
+            p = EntryPrompt(default_text=t.webview.get_website_policies().get_custom_user_agent() if t.webview and t.webview.get_website_policies() and t.webview.get_website_policies().get_custom_user_agent() else WebKitFeatures.settings.default.get_user_agent(), heading="User Agent", callback=Tab.do_user_agent)
             p.tab = t
             p.present(t.get_root())
-            if t.webview and t.webview.get_website_policies(): p.set_text(t.webview.get_website_policies().get_custom_user_agent())
         if "set-time-zone-override" in a.get_name():
             p = EntryPrompt(heading="Time Zone", callback=Tab.do_time_zone)
             if t.webview: p.set_text(t.webview.get_context().get_property("time-zone-override"))
