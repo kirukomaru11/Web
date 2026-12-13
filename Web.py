@@ -365,6 +365,7 @@ class Tab(DataWindowTabViewTab):
             if force or not [i.webview for i in self.__class__.get_all() if i.webview and i.webview.related_view == self.webview]: self.webview.terminate_web_process()
             self.webview = None
             self.tab.set_loading(False)
+        self.tab.set_title(self.uri)
 
     @staticmethod
     def convert_title(b, v):
@@ -425,6 +426,8 @@ class Tab(DataWindowTabViewTab):
         self.webview.related_view = webview
         self.webview.set_zoom_level(ExtraSettings.instance.zoom.get_value())
         self.webview.set_background_color(ExtraSettings.instance.background_color.get_rgba())
+        self.webview.connect("enter-fullscreen", return_true)
+        self.webview.connect("leave-fullscreen", return_true)
         self.webview.connect("permission-request", self.__class__.permission_request)
         self.webview.connect("query-permission-state", self.__class__.permission_query)
         self.webview.connect("load-changed", self.__class__.load_changed)
