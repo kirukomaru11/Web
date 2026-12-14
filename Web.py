@@ -428,6 +428,7 @@ class Tab(DataWindowTabViewTab):
         self.webview.set_background_color(ExtraSettings.instance.background_color.get_rgba())
         self.webview.connect("enter-fullscreen", return_true)
         self.webview.connect("leave-fullscreen", return_true)
+        self.webview.connect("authenticate", self.__class__.authenticate)
         self.webview.connect("script-dialog", self.__class__.script_dialog)
         self.webview.connect("permission-request", self.__class__.permission_request)
         self.webview.connect("query-permission-state", self.__class__.permission_query)
@@ -446,6 +447,37 @@ class Tab(DataWindowTabViewTab):
         Task.invoke(self.webview.load_uri, u)
         if self.uri == "Transmission":
             self.loaded_sig = self.tab.connect("notify::loading", self.__class__.do_load_transmission)
+
+    @staticmethod
+    def authenticate(view, request):
+        scheme = request.get_scheme()
+        if not scheme in (WebKit.AuthenticationScheme.HTTP_BASIC, WebKit.AuthenticationScheme.HTTP_DIGEST): return
+        if not request.is_retry():
+            credential = request.get_proposed_credential()
+            if credential:
+                request.authenticate(credential)
+                return True
+        group = Adw.PreferencesGroup()
+        group.add(Adw.EntryRow(title="Username"))
+        group.add(PasswordRow(title="Password"))
+        heading = "Authenticate"
+        if request.is_retry():
+            heading = "Try Again..."
+        heading = f"{heading}\n{request.get_host()}\n{request.get_realm() if request.get_realm() and not request.get_realm() in request.get_host() else ''}".strip()
+        p = Prompt(confirm_callback=False, heading=heading, callback=Tab.answer_authenticate, extra_child=group)
+        p.request = request
+        p.scheme = scheme
+        p.present(view.get_root())
+        return True
+
+    @staticmethod
+    def answer_authenticate(d, r):
+        request = d.request
+        del d.request
+        if r == "confirm":
+            group = d.get_extra_child()
+            request.authenticate(WebKit.Credential.new(group.get_row(0).get_text(), group.get_row(1).get_text(), WebKit.CredentialPersistence.NONE))
+        else: request.cancel()
 
     @staticmethod
     def script_dialog(view, dialog):
