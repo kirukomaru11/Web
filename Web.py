@@ -541,7 +541,7 @@ class Tab(DataWindowTabViewTab):
                 c.remove(i)
             elif any(i in t for i in ("New Window", "Toggle Media", "Copy Link Location", "Download", "Image", "Video")):
                 c.remove(i)
-                new = t.replace("Toggle Media ", "").replace(" Playback", "").replace("Switch Video to Fullscreen", "Fullscreen").replace(" Linked", "").replace(" Link", "").replace(" File", "").replace("Location", "URL").replace("Address", "URL").replace("Download", "Save").replace("Window", "Tab").replace(" in New Tab", "").replace(" Video", "").replace(" Image", "").replace(" As", "")
+                new = t.replace("Toggle Media ", "").replace(" Playback", "").replace("Switch Video to Fullscreen", "Fullscreen").replace(" Linked", "").replace(" Link", "").replace(" File", "").replace("Location", "URL").replace("Address", "URL").replace("Download", "Save").replace("Window", "Tab").replace(" in New Tab", "").replace(" As", "")
                 if "ed" in new: print(t, new)
                 c.insert(WebKit.ContextMenuItem.new_from_stock_action_with_label(i.get_stock_action(), new), n)
             elif t == "Inspect Element":
@@ -571,7 +571,12 @@ class Tab(DataWindowTabViewTab):
     @staticmethod
     def stupid_selection_finish(v, r):
         q = v.evaluate_javascript_finish(r).to_string()
-        if q: Tab.add_searches(q, v)
+        if q:
+            Tab.add_searches(q, v)
+            if is_online(q): v.get_last_child().get_menu_model().insert(0, "Open", f"app.open::{q}")
+
+    @staticmethod
+    def open(a, b): Tab.create(uri=b.unpack())
 
     @staticmethod
     def operation(a, b=False, t=False):
@@ -693,12 +698,13 @@ class Tab(DataWindowTabViewTab):
         Task.invoke(self.sync)
 
     @staticmethod
-    def get_domain(view):
-        uri = view.get_uri().split("://", 1)[-1].split("/", 1)[0]
-        try:
-            domain = tld_get_base_domain(uri).replace("www.", "")
-        except:
-            domain = uri
+    def get_domain(v):
+        uri = (v if isinstance(v, str) else v.get_uri()).split("://", 1)[-1].split("/", 1)[0]
+        domain = uri
+        if uri and not uri.replace(".", "").replace(":", "").isdigit():
+            try:
+                domain = tld_get_base_domain(domain).replace("www.", "")
+            except: pass
         return domain
 
     @staticmethod
@@ -1023,14 +1029,13 @@ class Search(Adw.Bin):
         preview_text = t.split("://", 1)[-1]
         if is_online(t):
             preview_text = preview_text.split("/", 1)[0]
-            try:
-                domain = tld_get_base_domain(preview_text).replace("www.", "")
+            domain = Tab.get_domain(preview_text)
+            if domain.replace(".", "").replace(":", "").isdigit():
+                preview_text = domain.split(":", 1)[0] + (f" <span alpha='50%'>({domain.split(':', 1)[-1]})</span>" if ":" in domain else "")
+            else:
                 preview_text = preview_text.replace("www.", "")
                 d, e = domain.split(".", 1)
                 preview_text = (f"<span alpha='50%'>{preview_text.rsplit(domain, 1)[0]}</span>" if preview_text.rsplit(domain, 1) else "") + d + (f"<span alpha='50%'>.{e}</span>" if e else "")
-            except Exception as e:
-                print(e)
-                preview_text = GLib.markup_escape_text(t.split("://", 1)[-1].split("/", 1)[0])
         elif t.startswith("magnet:?"):
             preview_text = GLib.markup_escape_text(preview_text.rsplit("=", 1)[-1])
         else:
@@ -1818,6 +1823,8 @@ def main():
     App.default.lookup_action("tab-icons").connect("notify::state", NetworkSession.tab_icons_changed)
     App.default.add_action(Gio.SimpleAction.new("context-search", get_variant("").get_type()))
     App.default.lookup_action("context-search").connect("activate", Tab.context_search)
+    App.default.add_action(Gio.SimpleAction.new("open", get_variant("").get_type()))
+    App.default.lookup_action("open").connect("activate", Tab.open)
     UserContentManager()
     SiteDataExceptions.clear()
     WebKitFeatures()
