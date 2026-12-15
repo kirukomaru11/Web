@@ -439,8 +439,9 @@ class Tab(DataWindowTabViewTab):
         if w.search.text.get_mapped() and not w.get_focus() == w.search.text: w.search.toggle(sync=False)
         w.prev_button.set_sensitive(self.webview.can_go_back())
         w.next_button.set_sensitive(self.webview.can_go_forward())
+        if self.uri and self.webview and getattr(self.get_child(), "uri", False) == self.uri: return
         if not self.uri or self.uri == "about:blank": self.set_child(Adw.StatusPage(title="Start Browsing", icon_name="applications-internet-symbolic", description="This is an empty page"))
-        elif self.get_child() != self.webview: self.set_child(self.webview)
+        elif self.get_child() != self.webview and self.webview.get_uri(): self.set_child(self.webview)
 
     def setup_view(self, webview=None, **kwargs):
         for i, v in {"automation_presentation_type": WebKit.AutomationBrowsingContextPresentation.TAB, "user_content_manager": UserContentManager(), "web_context": WebContext.default, "settings": WebKitFeatures.settings.default, "network_session": NetworkSession(ephemeral=self.ephemeral)}.items(): kwargs.setdefault(i, v)
@@ -550,8 +551,17 @@ class Tab(DataWindowTabViewTab):
         Task.invoke(open_files, a)
 
     @staticmethod
-    def load_failed(v, e, u, er):
-        if e == WebKit.LoadEvent.STARTED and "Frame load interrupted" in str(er): v.download_uri(u)
+    def load_failed(view, load_event, failing_url, error):
+        if load_event == WebKit.LoadEvent.STARTED and "Frame load interrupted" in error.message:
+            view.download_uri(failing_url)
+            return True
+        self = view.get_ancestor(Tab)
+        if not self: return
+        a = Adw.StatusPage(title="Error", description=error.message, icon_name="dialog-error-symbolic")
+        a.get_template_child(Adw.StatusPage, "description_label").set_selectable(True)
+        a.uri = self.uri
+        self.set_child(a)
+        return True
 
     @staticmethod
     def view_context_menu(v, c, te):
@@ -1388,7 +1398,7 @@ class Download(ListItem):
         self.bindings.append(self.item.bind_property("destination", self.label, "label", DEFAULT_BIND, self.__class__.label_bind))
 
     @staticmethod
-    def label_bind(b, v): return basename(v) if v else ""
+    def label_bind(b, v): return basename(v) if v else b.get_property("source").get_request().get_uri()
 
     @staticmethod
     def progress_tooltip_bind(b, v):
@@ -1434,16 +1444,19 @@ class Downloads(Gtk.Revealer):
 
     @staticmethod
     def decide_destination(d, suggested):
-        Gtk.FileDialog(initial_name=suggested).save(Window.current, None, Downloads.do_decide, d)
+        Gtk.FileDialog(modal=False, initial_name=suggested).save(Window.current, None, Downloads.do_decide, d)
         return True
 
     @staticmethod
     def set_error(d, e):
         if d in Downloads.downloads: Downloads.downloads.remove(d)
-        if e.message != "User cancelled the download": Toast(e.message, timeout=0)
+        if e.message != "User cancelled the download": Toast(f"{e.message} (d.get_request().get_uri())", timeout=0)
 
     @staticmethod
     def handle_started(n, d):
+        u = d.get_request().get_uri()
+        for i in Downloads.downloads:
+            if i.get_estimated_progress() == 0 and i.get_request().get_uri() == u: return
         if not d in Downloads.downloads: Downloads.downloads.append(d)
         d.set_allow_overwrite(True)
         d.connect("failed", Downloads.set_error)
