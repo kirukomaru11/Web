@@ -21,8 +21,8 @@ from gi.repository.Soup import tld_get_base_domain
 
 class Window(DataWindow):
     drop_target_gtypes = (Gdk.FileList, Gio.File, Gtk.Label)
-    prev_button = GObject.Property(type=Gtk.Button)
-    next_button = GObject.Property(type=Gtk.Button)
+    prev_button = GObject.Property(type=PreviousButton)
+    next_button = GObject.Property(type=NextButton)
     search = GObject.Property(type=Gtk.Widget)
     stack = GObject.Property(type=Gtk.Stack)
     wide = GObject.Property(type=Adw.ToolbarView)
@@ -48,8 +48,8 @@ class Window(DataWindow):
         self.stack = Gtk.Stack()
         self.search = Search()
         self.wide, self.narrow = [Adw.ToolbarView(content=Adw.LayoutSlot.new("content")) for _ in range(2)]
-        self.next_button = Button(sensitive=False, icon_name="go-next", tooltip_text="Next", callback=Tab.nav_history)
-        self.prev_button = Button(sensitive=False, icon_name="go-previous", tooltip_text="Back", callback=Tab.nav_history)
+        self.next_button = NextButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
+        self.prev_button = PreviousButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         multi = Adw.MultiLayoutView()
         view, bookmarks_view = tuple(View(menu_model=Tab.context_menu, name=str(n + 1)) for n in range(2))
         for i in (view, bookmarks_view): self.stack.add_child(i)
@@ -386,11 +386,35 @@ class Tab(DataWindowTabViewTab):
         v.get_menu_model().append_section(None, Menu({"Copy URL": "context-copy-tab", "Unmute" if t.get_child().muted else "Mute": "context-mute-tab", "Switch Session to Normal" if t.get_child().ephemeral else "Switch Session to Ephemeral": "context-tab-switch-session", "Move to Other Bar": "context-move-tab", "Unload": "context-tab-unload", "Close": "context-close-tab"}))
 
     @staticmethod
+    def nav_action(a, *_):
+        if getattr(a, "changing", False): return
+        webview = Window.current.stack.get_visible_child().get_selected_page().get_child().webview
+        webview.go_to_back_forward_list_item(a.list[int(a.get_state().unpack())])
+
+    @staticmethod
+    def nav_setup_menu(b):
+        webview = b.get_root().stack.get_visible_child().get_selected_page().get_child().webview
+        if not webview or not b.get_sensitive(): return
+        history = webview.get_back_forward_list()
+        a = App.default.lookup_action("nav-history")
+        if isinstance(b, NextButton):
+            a.list = list(reversed(history.get_forward_list()))
+        else:
+            a.list = history.get_back_list()
+        a.changing = True
+        a.set_state(get_variant(str(len(a.list))))
+        a.changing = False
+        menu = Gio.Menu.new()
+        menu.append(history.get_current_item().get_title(), f"app.nav-history::{len(a.list)}")
+        for n, i in enumerate(a.list): menu.append(i.get_title(), f"app.nav-history::{n}")
+        return menu
+
+    @staticmethod
     def nav_history(b):
         webview = b.get_root().stack.get_visible_child().get_selected_page().get_child().webview
         if not webview or not b.get_sensitive(): return
-        if "Back" in b.get_tooltip_text(): webview.go_back()
-        else: webview.go_forward()
+        if isinstance(b, PreviousButton): webview.go_back()
+        if isinstance(b, NextButton): webview.go_forward()
 
     def sync(self):
         if not self.get_mapped(): return
@@ -523,7 +547,7 @@ class Tab(DataWindowTabViewTab):
         a = getattr(App, "to_open", [])
         App.to_open = []
         Spawner(TRANSMISSION.replace("daemon", "remote") + f" -w '{App.default.data_folder.get_path()}'", host=False)
-        open_files(a)
+        Task.invoke(open_files, a)
 
     @staticmethod
     def load_failed(v, e, u, er):
@@ -1674,9 +1698,11 @@ def open_transmission(*_):
     for i in Tab.get_all():
         if i.uri == "Transmission":
             i.get_ancestor(Adw.TabView).set_selected_page(i.tab)
+            i.get_root().present()
             return
     t = Tab.create(uri="Transmission")
     t.get_ancestor(Adw.TabView).set_selected_page(t.tab)
+    t.get_root().present()
 
 def open_files(files):
     if not Window.current: Window.restore(new=True)
@@ -1708,7 +1734,8 @@ INFO = {
     "MimeTypes": ["application/pdf", "text/html", "x-scheme-handler/http", "x-scheme-handler/https", "x-scheme-handler/magnet", "application/x-bittorrent"] + [i for i in Gio.content_types_get_registered() if i.startswith(("audio/", "video/", "image/"))],
 }
 
-TRANSMISSION = "/app/bin/transmission-daemon" if FLATPAK_ID else "/usr/bin/transmission-daemon"
+from shutil import which
+TRANSMISSION = which("transmission-daemon")
 
 APP_CSS = r"""
 .downloads popover { min-width: 360px; }
@@ -1825,6 +1852,9 @@ def main():
     App.default.lookup_action("context-search").connect("activate", Tab.context_search)
     App.default.add_action(Gio.SimpleAction.new("open", get_variant("").get_type()))
     App.default.lookup_action("open").connect("activate", Tab.open)
+    c = get_variant("")
+    App.default.add_action(Gio.SimpleAction.new_stateful("nav-history", c.get_type(), c))
+    App.default.lookup_action("nav-history").connect("notify::state", Tab.nav_action)
     UserContentManager()
     SiteDataExceptions.clear()
     WebKitFeatures()
