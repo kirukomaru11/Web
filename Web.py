@@ -25,8 +25,8 @@ class Window(DataWindow):
     next_button = GObject.Property(type=NextButton)
     search = GObject.Property(type=Gtk.Widget)
     stack = GObject.Property(type=Gtk.Stack)
-    wide = GObject.Property(type=Adw.ToolbarView)
-    narrow = GObject.Property(type=Adw.ToolbarView)
+    wide = GObject.Property(type=ToolbarView)
+    narrow = GObject.Property(type=ToolbarView)
     context_tab = GObject.Property(type=Adw.TabPage)
     context = GObject.Property(type=Gtk.Widget)
     bar = GObject.Property(type=Gtk.ProgressBar)
@@ -47,7 +47,7 @@ class Window(DataWindow):
         super().__init__(data)
         self.stack = Gtk.Stack()
         self.search = Search()
-        self.wide, self.narrow = [Adw.ToolbarView(content=Adw.LayoutSlot.new("content")) for _ in range(2)]
+        self.wide, self.narrow = [ToolbarView(content=Adw.LayoutSlot.new("content")) for _ in range(2)]
         self.next_button = NextButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         self.prev_button = PreviousButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         multi = Adw.MultiLayoutView()
@@ -69,8 +69,8 @@ class Window(DataWindow):
         self.downloads = Downloads()
         for i, w in (("downloads", self.downloads), ("content", overlay), ("search", self.search), ("start", Gtk.Box()), ("menu", Button(t=Gtk.MenuButton, menu_model=self.__class__.menu, tooltip_text="Menu", icon_name="open-menu"))): multi.set_child(i, w)
         for i in (self.prev_button, self.next_button): multi.get_child("start").append(i)
-        wide_header = Adw.HeaderBar(title_widget=Adw.Clamp(hexpand=True, child=Adw.LayoutSlot.new("search"), maximum_size=650))
-        narrow_header = Adw.HeaderBar(show_title=False, show_end_title_buttons=False)
+        wide_header = Gtk.HeaderBar(title_widget=Adw.Clamp(hexpand=True, child=Adw.LayoutSlot.new("search"), maximum_size=650))
+        narrow_header = Gtk.HeaderBar(title_widget=Bin(), show_title_buttons=False)
         self.wide.add_top_bar(wide_header)
         for i in (Adw.LayoutSlot.new("search"), narrow_header): self.narrow.add_bottom_bar(i)
         for i, n in ((self.wide, "wide"), (self.narrow, "narrow")):
@@ -921,9 +921,9 @@ class Searches(Gtk.Popover):
         l.append(ColorRow(title="Color", name="Color"))
         item.bind_property("color", l[-1], "rgba", SYNC_BIND)
         for i in l: group.add(i)
-        header = Adw.HeaderBar()
+        header = Gtk.HeaderBar()
         header.pack_end(Button(icon_name="user-trash", tooltip_text="Delete Search", callback=self.__class__.prompt_delete))
-        edit = Adw.Dialog(child=Adw.ToastOverlay(child=Adw.ToolbarView(content=page)), content_height=295, content_width=360)
+        edit = Adw.Dialog(child=Adw.ToastOverlay(child=ToolbarView(content=page)), content_height=295, content_width=360)
         edit.get_child().get_child().add_top_bar(header)
         item.bind_property("name", edit, "title", DEFAULT_BIND)
         edit.present()
@@ -975,7 +975,7 @@ class SearchAutocompleteItem(ListItem):
         if self.title and not self.uri == self.title: return (f"<b>{self.title}</b> • " + t).strip()
         else: return t
 
-class Search(Adw.Bin):
+class Search(Bin):
     text = GObject.Property(type=Gtk.Text)
     preview = GObject.Property(type=Gtk.Button)
     autocomplete = GObject.Property(type=Autocomplete)
@@ -1092,18 +1092,20 @@ class Search(Adw.Bin):
         self.add_css_class(self.get_child().get_visible_child_name().lower())
         if self.get_child().get_visible_child_name() == "Editing" and not self.get_root().fullscreen: Task.invoke(self.text.grab_focus)
 
-class ExtraSettings(Adw.PreferencesDialog):
+class ExtraSettings(Adw.Dialog):
     zoom = GObject.Property(type=Adw.SpinRow)
     background_color = GObject.Property(type=ColorRow)
     cache_model = GObject.Property(type=Adw.ComboRow)
     preferred_languages = GObject.Property(type=TagRow)
     def __init__(self):
         self.__class__.instance = self
-        super().__init__(search_enabled=True, title="Extra Settings", content_height=500, content_width=500)
+        super().__init__(title="Extra Settings", content_height=500, content_width=500)
         self.__class__.settings = self.settings = WebKitFeatures.settings.default
-        page = Adw.PreferencesPage()
+        page = GroupsPage()
         groups = [Adw.PreferencesGroup(title=i) for i in ("View", "Context", "Settings")]
-        self.add(page)
+        toolbar = ToolbarView(content=page)
+        toolbar.add_top_bar(Gtk.HeaderBar())
+        self.set_child(toolbar)
         for i in groups: page.add(i)
         self.zoom = Adw.SpinRow.new_with_range(0.1, 100.0, 0.1)
         self.zoom.set_title("Zoom")
@@ -1181,12 +1183,12 @@ class WebKitFeatures(Adw.Dialog):
         stack = Adw.ViewStack(vhomogeneous=False)
         view_switcher = Adw.ViewSwitcherSidebar(stack=stack)
         view_switcher.connect("activated", self.__class__.sidebar_activated)
-        sidebar_toolbar = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=view_switcher))
-        sidebar_toolbar.add_top_bar(Adw.HeaderBar())
-        content = Adw.NavigationPage(child=Adw.ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
+        sidebar_toolbar = ToolbarView(content=Gtk.ScrolledWindow(child=view_switcher))
+        sidebar_toolbar.add_top_bar(Gtk.HeaderBar())
+        content = Adw.NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
         search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
         search.connect("search-changed", self.__class__.search_changed)
-        content.get_child().add_top_bar(Adw.HeaderBar(title_widget=Adw.Clamp(maximum_size=350, child=search)))
+        content.get_child().add_top_bar(Gtk.HeaderBar(title_widget=Adw.Clamp(maximum_size=350, child=search)))
         categories = {}
         super().__init__(title="WebKit Features", content_height=800, content_width=800, child=Adw.ToastOverlay(child=Adw.NavigationSplitView(sidebar=Adw.NavigationPage(title="WebKit Features", child=sidebar_toolbar), content=content)))
         search.set_key_capture_widget(self)
@@ -1231,7 +1233,7 @@ class WebKitFeatures(Adw.Dialog):
 
     @staticmethod
     def search_changed(s):
-        stack = s.get_ancestor(Adw.ToolbarView).get_content().get_child().get_child().get_child()
+        stack = s.get_ancestor(ToolbarView).get_content().get_child().get_child().get_child()
         if not stack.get_ancestor(WebKitFeatures): return
         s = s.get_text().lower()
         for box in stack:
@@ -1270,8 +1272,8 @@ class SiteDataExceptions(Adw.Dialog):
     tags = GObject.Property(type=TagRow)
 
     def __init__(self):
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar = ToolbarView()
+        toolbar.add_top_bar(Gtk.HeaderBar())
         super().__init__(title="Site Data Exceptions", content_height=600, content_width=600, child=Adw.ToastOverlay(child=toolbar))
         t = DataSetting["SiteDataExceptions"] or ""
         self.tags = TagRow(title="Site", tags=t.split(", ") if t else [])
