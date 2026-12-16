@@ -1184,7 +1184,7 @@ class WebKitFeatures(Adw.Dialog):
         view_switcher = Adw.ViewSwitcherSidebar(stack=stack)
         view_switcher.connect("activated", self.__class__.sidebar_activated)
         sidebar_toolbar = ToolbarView(content=Gtk.ScrolledWindow(child=view_switcher))
-        sidebar_toolbar.add_top_bar(Gtk.HeaderBar())
+        sidebar_toolbar.add_top_bar(Gtk.HeaderBar(show_title_buttons=False))
         content = Adw.NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
         search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
         search.connect("search-changed", self.__class__.search_changed)
