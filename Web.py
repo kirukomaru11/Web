@@ -298,7 +298,7 @@ class View(DataTabView):
         if first_setup:
             if tab.uri.startswith("magnet:?"): open_files([tab.uri])
             else: tab.setup_view()
-        if not first_setup and isinstance(tab.get_child(), Adw.Spinner): Task.invoke(tab.webview.load_uri, tab.uri)
+        if not first_setup and isinstance(tab.get_child(), Spinner): Task.invoke(tab.webview.load_uri, tab.uri)
         else: Task.invoke(tab.sync)
 
 class Tab(DataWindowTabViewTab):
@@ -342,7 +342,7 @@ class Tab(DataWindowTabViewTab):
         else: self.tab.set_title(uri)
         if not self.tab.get_title(): self.tab.set_title("Untitled")
         self.connect("notify::ephemeral", self.__class__.ephemeral_changed)
-        if not self.get_child(): self.set_child(Adw.Spinner())
+        if not self.get_child(): self.set_child(Spinner())
 
     @staticmethod
     def ephemeral_changed(self, p=None):
@@ -440,7 +440,7 @@ class Tab(DataWindowTabViewTab):
         w.prev_button.set_sensitive(self.webview.can_go_back())
         w.next_button.set_sensitive(self.webview.can_go_forward())
         if self.uri and self.webview and getattr(self.get_child(), "uri", False) == self.uri: return
-        if not self.uri or self.uri == "about:blank": self.set_child(Adw.StatusPage(title="Start Browsing", icon_name="applications-internet-symbolic", description="This is an empty page"))
+        if not self.uri or self.uri == "about:blank": self.set_child(StatusPage(title="Start Browsing", icon_name="applications-internet-symbolic", description="This is an empty page"))
         elif self.get_child() != self.webview and self.webview.get_uri(): self.set_child(self.webview)
 
     def setup_view(self, webview=None, **kwargs):
@@ -557,8 +557,8 @@ class Tab(DataWindowTabViewTab):
             return True
         self = view.get_ancestor(Tab)
         if not self: return
-        a = Adw.StatusPage(title="Error", description=error.message, icon_name="dialog-error-symbolic")
-        a.get_template_child(Adw.StatusPage, "description_label").set_selectable(True)
+        a = StatusPage(title="Error", description=error.message, icon_name="dialog-error-symbolic")
+        a.get_template_child(StatusPage, "description_label").set_selectable(True)
         a.uri = self.uri
         self.set_child(a)
         return True
@@ -1174,7 +1174,7 @@ class ExtraSettings(PopupDialog):
         ExtraSettings.instance.present()
 
 class WebKitFeaturesContent(Adw.BreakpointBin):
-    status = GObject.Property(type=Adw.StatusPage)
+    status = GObject.Property(type=StatusPage)
     def __init__(self):
         stack = self.stack = Adw.ViewStack()
         content = Adw.NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
@@ -1188,7 +1188,7 @@ class WebKitFeaturesContent(Adw.BreakpointBin):
         toolbar2 = ToolbarView(content=Adw.ViewSwitcherSidebar(stack=stack))
         toolbar2.add_top_bar(Gtk.HeaderBar(show_title_buttons=False))
         super().__init__(width_request=1, height_request=1, child=Adw.OverlaySplitView(content=content, sidebar=Adw.NavigationPage(title="WebKit Features", child=toolbar2)))
-        self.status = Adw.StatusPage(visible=False, icon_name="edit-find-symbolic")
+        self.status = StatusPage(visible=False, icon_name="edit-find-symbolic")
         self.stack.get_ancestor(Gtk.Overlay).add_overlay(self.status)
         b = Adw.Breakpoint.new(Adw.BreakpointCondition.new_length(Adw.BreakpointConditionLengthType.MAX_WIDTH, 700, Adw.LengthUnit.PX))
         self.add_breakpoint(b)
