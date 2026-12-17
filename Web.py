@@ -515,7 +515,7 @@ class Tab(DataWindowTabViewTab):
         if t == WebKit.ScriptDialogType.PROMPT:
             p = EntryPrompt(confirm_callback=False, callback=Tab.answer_script_dialog, default_text=dialog.prompt_get_default_text(), heading=dialog.get_message())
         if t == WebKit.ScriptDialogType.BEFORE_UNLOAD_CONFIRM:
-            p = Prompt(confirm_callback=False, callback=Tab.answer_script_dialog, responses=("stay", "leave"), appearance=Adw.ResponseAppearance.DESTRUCTIVE)
+            p = Prompt(confirm_callback=False, callback=Tab.answer_script_dialog, responses=("stay", "leave"), appearance=Prompt.DESTRUCTIVE)
         if hasattr(p, "present"):
             p.present(view.get_root())
             p.dialog = dialog
@@ -940,7 +940,7 @@ class Searches(Gtk.Popover):
 
     @staticmethod
     def prompt_delete(b):
-        delete = Prompt(callback=Searches.do_delete, appearance=Adw.ResponseAppearance.DESTRUCTIVE)
+        delete = Prompt(callback=Searches.do_delete, appearance=Prompt.DESTRUCTIVE)
         delete.dialog = b.get_ancestor(Adw.Dialog)
         b.get_ancestor(Adw.Dialog).bind_property("title", delete, "heading", DEFAULT_BIND, Searches.prompt_heading)
         delete.present(delete.dialog)
@@ -1092,20 +1092,21 @@ class Search(Bin):
         self.add_css_class(self.get_child().get_visible_child_name().lower())
         if self.get_child().get_visible_child_name() == "Editing" and not self.get_root().fullscreen: Task.invoke(self.text.grab_focus)
 
-class ExtraSettings(Adw.Dialog):
+class ExtraSettings(PopupDialog):
     zoom = GObject.Property(type=Adw.SpinRow)
     background_color = GObject.Property(type=ColorRow)
     cache_model = GObject.Property(type=Adw.ComboRow)
     preferred_languages = GObject.Property(type=TagRow)
     def __init__(self):
-        self.__class__.instance = self
-        super().__init__(title="Extra Settings", content_height=500, content_width=500)
-        self.__class__.settings = self.settings = WebKitFeatures.settings.default
         page = GroupsPage()
         groups = [Adw.PreferencesGroup(title=i) for i in ("View", "Context", "Settings")]
         toolbar = ToolbarView(content=page)
-        toolbar.add_top_bar(Gtk.HeaderBar())
-        self.set_child(toolbar)
+        header = Gtk.HeaderBar()
+        header.pack_end(PopupDialogButton())
+        toolbar.add_top_bar(header)
+        self.__class__.instance = self
+        super().__init__(title="Extra Settings", content=toolbar, default_height=500, default_width=500)
+        self.__class__.settings = self.settings = WebKitFeatures.settings.default
         for i in groups: page.add(i)
         self.zoom = Adw.SpinRow.new_with_range(0.1, 100.0, 0.1)
         self.zoom.set_title("Zoom")
@@ -1170,30 +1171,60 @@ class ExtraSettings(Adw.Dialog):
     @staticmethod
     def show(*_):
         if not getattr(ExtraSettings, "instance", False): ExtraSettings()
-        if ExtraSettings.instance.get_mapped(): ExtraSettings.instance.close()
         ExtraSettings.instance.present()
 
-class WebKitFeatures(Adw.Dialog):
-    settings = GObject.Property(type=WebKit.Settings)
+class WebKitFeaturesContent(Adw.BreakpointBin):
     status = GObject.Property(type=Adw.StatusPage)
+    def __init__(self):
+        stack = self.stack = Adw.ViewStack()
+        content = Adw.NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
+        Task.invoke(stack.bind_property, "visible-child-name", content, "title", DEFAULT_BIND)
+        stack.connect("notify::visible-child-name", self.__class__.map_status)
+        search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
+        search.connect("search-changed", self.__class__.search_changed)
+        header = Gtk.HeaderBar(title_widget=Adw.Clamp(maximum_size=350, child=search))
+        header.pack_end(PopupDialogButton())
+        content.get_child().add_top_bar(header)
+        toolbar2 = ToolbarView(content=Adw.ViewSwitcherSidebar(stack=stack))
+        toolbar2.add_top_bar(Gtk.HeaderBar(show_title_buttons=False))
+        super().__init__(width_request=1, height_request=1, child=Adw.OverlaySplitView(content=content, sidebar=Adw.NavigationPage(title="WebKit Features", child=toolbar2)))
+        self.status = Adw.StatusPage(visible=False, icon_name="edit-find-symbolic")
+        self.stack.get_ancestor(Gtk.Overlay).add_overlay(self.status)
+        b = Adw.Breakpoint.new(Adw.BreakpointCondition.new_length(Adw.BreakpointConditionLengthType.MAX_WIDTH, 700, Adw.LengthUnit.PX))
+        self.add_breakpoint(b)
+        b.add_setter(self.get_child(), "collapsed", True)
+        header.pack_start(Button(t=Gtk.ToggleButton, icon_name="sidebar-show", tooltip_text="Sidebar", bindings=[(self.get_child(), "show-sidebar", None, "active", SYNC_BIND)]))
+
+    @staticmethod
+    def map_status(stack, *_):
+        visibles = []
+        for box in stack:
+            if any([i.get_visible() for i in box]): visibles.append(box.get_name())
+        WebKitFeatures.instance.content.status.set_visible(not stack.get_visible_child_name() in visibles)
+        WebKitFeatures.instance.content.status.set_title("Nothing Here" if visibles else "No Results")
+        WebKitFeatures.instance.content.status.set_description("" if not visibles else "Results in " + (" and " if len(visibles) == 2 else ", ").join(visibles))
+
+    @staticmethod
+    def search_changed(s):
+        stack = s.get_ancestor(ToolbarView).get_content().get_child().get_child().get_child()
+        s = s.get_text().lower()
+        for box in stack:
+            for group in box:
+                t = False
+                for i in group.get_template_child(Adw.PreferencesGroup, "listbox"):
+                    i.set_visible(not s or any([s in it.lower() for it in (i.get_title(), i.get_subtitle(), i.get_name())]))
+                    t = t or i.get_visible()
+                group.set_visible(t)
+        WebKitFeaturesContent.map_status(stack)
+
+class WebKitFeatures(PopupDialog):
+    settings = GObject.Property(type=WebKit.Settings)
 
     def __init__(self):
         self.__class__.settings.default = WebKit.Settings()
         self.__class__.instance = self
-        stack = Adw.ViewStack(vhomogeneous=False)
-        view_switcher = Adw.ViewSwitcherSidebar(stack=stack)
-        view_switcher.connect("activated", self.__class__.sidebar_activated)
-        sidebar_toolbar = ToolbarView(content=Gtk.ScrolledWindow(child=view_switcher))
-        sidebar_toolbar.add_top_bar(Gtk.HeaderBar(show_title_buttons=False))
-        content = Adw.NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
-        search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
-        search.connect("search-changed", self.__class__.search_changed)
-        content.get_child().add_top_bar(Gtk.HeaderBar(title_widget=Adw.Clamp(maximum_size=350, child=search)))
         categories = {}
-        super().__init__(title="WebKit Features", content_height=800, content_width=800, child=Adw.ToastOverlay(child=Adw.NavigationSplitView(sidebar=Adw.NavigationPage(title="WebKit Features", child=sidebar_toolbar), content=content)))
-        search.set_key_capture_widget(self)
-        self.status = Adw.StatusPage(visible=False, icon_name="edit-find-symbolic")
-        content.get_child().get_content().add_overlay(self.status)
+        super().__init__(title="WebKit Features", content=WebKitFeaturesContent(), default_height=800, default_width=800)
         f = self.settings.get_all_features()
         l = [f.get(n) for n in range(f.get_length())]
         for i in l:
@@ -1214,41 +1245,12 @@ class WebKitFeatures(Adw.Dialog):
             categories[i.get_category()].groups[s].add(w)
         for i in sorted(categories, key=alphabetical_sort):
             for it in sorted(categories[i].groups, key=alphabetical_sort): categories[i].append(categories[i].groups[it])
-            stack.add_titled(categories[i], i, i)
-        stack.bind_property("visible-child-name", content, "title", DEFAULT_BIND)
+            self.content.stack.add_titled(categories[i], i, i)
         self.add_css_class("settings")
-        self.bind_property("css-classes", view_switcher, "mode", DEFAULT_BIND, self.__class__.view_bind)
-        self.bind_property("css-classes", self.get_child().get_child(), "collapsed", DEFAULT_BIND, self.__class__.nav_bind)
-        stack.connect("notify::visible-child-name", self.__class__.map_status)
-
-    def map_status(self, *_):
-        self = self.get_ancestor(WebKitFeatures)
-        stack = self.status.get_parent().get_child().get_child().get_child()
-        visibles = []
-        for box in stack:
-            if any([i.get_visible() for i in box]): visibles.append(box.get_name())
-        self.status.set_visible(not stack.get_visible_child_name() in visibles)
-        self.status.set_title("Nothing Here" if visibles else "No Results")
-        self.status.set_description("" if not visibles else "Results in " + (" and " if len(visibles) == 2 else ", ").join(visibles))
-
-    @staticmethod
-    def search_changed(s):
-        stack = s.get_ancestor(ToolbarView).get_content().get_child().get_child().get_child()
-        if not stack.get_ancestor(WebKitFeatures): return
-        s = s.get_text().lower()
-        for box in stack:
-            for group in box:
-                t = False
-                for i in group.get_template_child(Adw.PreferencesGroup, "listbox"):
-                    i.set_visible(not s or any([s in it.lower() for it in (i.get_title(), i.get_subtitle(), i.get_name())]))
-                    t = t or i.get_visible()
-                group.set_visible(t)
-        stack.get_ancestor(WebKitFeatures).map_status()
 
     @staticmethod
     def show(*_):
         if not getattr(WebKitFeatures, "instance", False): WebKitFeatures()
-        if WebKitFeatures.instance.get_mapped(): WebKitFeatures.instance.close()
         WebKitFeatures.instance.present()
 
     @staticmethod
@@ -1259,22 +1261,15 @@ class WebKitFeatures(Adw.Dialog):
         if not p == None:
             DataSetting[r.get_name()] = r.get_active()
 
-    @staticmethod
-    def nav_bind(b, v): return "narrow" in v
-
-    @staticmethod
-    def view_bind(b, v): return Adw.SidebarMode.PAGE if "narrow" in v else Adw.SidebarMode.SIDEBAR
-
-    @staticmethod
-    def sidebar_activated(v): v.get_ancestor(Adw.NavigationSplitView).set_show_content(True)
-
-class SiteDataExceptions(Adw.Dialog):
+class SiteDataExceptions(PopupDialog):
     tags = GObject.Property(type=TagRow)
 
     def __init__(self):
         toolbar = ToolbarView()
-        toolbar.add_top_bar(Gtk.HeaderBar())
-        super().__init__(title="Site Data Exceptions", content_height=600, content_width=600, child=Adw.ToastOverlay(child=toolbar))
+        header = Gtk.HeaderBar()
+        header.pack_end(PopupDialogButton())
+        toolbar.add_top_bar(header)
+        super().__init__(title="Site Data Exceptions", default_height=600, default_width=600, content=toolbar)
         t = DataSetting["SiteDataExceptions"] or ""
         self.tags = TagRow(title="Site", tags=t.split(", ") if t else [])
         self.tags.connect("notify::tags", self.__class__.tags_changed)
@@ -1292,7 +1287,6 @@ class SiteDataExceptions(Adw.Dialog):
     def show(*_):
         if not hasattr(App.default, "site_data_exceptions"):
             App.default.site_data_exceptions = SiteDataExceptions()
-        if App.default.site_data_exceptions.get_mapped(): App.default.site_data_exceptions.close()
         App.default.site_data_exceptions.present(Window.current)
 
     @staticmethod
@@ -1761,9 +1755,8 @@ APP_CSS = r"""
 .downloads listview row { margin: 0px; padding: 0px; background: color-mix(in srgb, currentColor 5%, transparent); }
 .downloads scrolledwindow scrollbar range trough slider { min-height: 28px; }
 
-dialog.settings stack > box { padding: 14px; border-spacing: 14px; }
-
-dialog tagrow { margin: 10px; }
+.settings stack > box { padding: 14px; border-spacing: 14px; }
+.settings tagrow { margin: 10px; }
 
 find { margin: 10px 0px; border-radius: 9px; }
 find popover button { outline: none; font-weight: normal; }
