@@ -27,7 +27,7 @@ class Window(DataWindow):
     stack = GObject.Property(type=Gtk.Stack)
     wide = GObject.Property(type=ToolbarView)
     narrow = GObject.Property(type=ToolbarView)
-    context_tab = GObject.Property(type=Adw.TabPage)
+    context_tab = GObject.Property(type=TabPage)
     context = GObject.Property(type=Gtk.Widget)
     bar = GObject.Property(type=Gtk.ProgressBar)
     find = GObject.Property(type=Gtk.Widget)
@@ -47,10 +47,10 @@ class Window(DataWindow):
         super().__init__(data)
         self.stack = Gtk.Stack()
         self.search = Search()
-        self.wide, self.narrow = [ToolbarView(content=Adw.LayoutSlot.new("content")) for _ in range(2)]
+        self.wide, self.narrow = [ToolbarView(content=LayoutSlot.new("content")) for _ in range(2)]
         self.next_button = NextButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         self.prev_button = PreviousButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
-        multi = Adw.MultiLayoutView()
+        multi = MultiLayoutView()
         view, bookmarks_view = tuple(View(menu_model=Tab.context_menu, name=str(n + 1)) for n in range(2))
         for i in (view, bookmarks_view): self.stack.add_child(i)
         overlay = Gtk.Overlay(child=self.stack)
@@ -69,32 +69,32 @@ class Window(DataWindow):
         self.downloads = Downloads()
         for i, w in (("downloads", self.downloads), ("content", overlay), ("search", self.search), ("start", Gtk.Box()), ("menu", Button(t=Gtk.MenuButton, menu_model=self.__class__.menu, tooltip_text="Menu", icon_name="open-menu"))): multi.set_child(i, w)
         for i in (self.prev_button, self.next_button): multi.get_child("start").append(i)
-        wide_header = HeaderBar(title_widget=Clamp(hexpand=True, child=Adw.LayoutSlot.new("search"), maximum_size=650))
+        wide_header = HeaderBar(title_widget=Clamp(hexpand=True, child=LayoutSlot.new("search"), maximum_size=650))
         narrow_header = HeaderBar(title_widget=Bin(), show_title_buttons=False)
         self.wide.add_top_bar(wide_header)
-        for i in (Adw.LayoutSlot.new("search"), narrow_header): self.narrow.add_bottom_bar(i)
+        for i in (LayoutSlot.new("search"), narrow_header): self.narrow.add_bottom_bar(i)
         for i, n in ((self.wide, "wide"), (self.narrow, "narrow")):
             ToolbarFullscreen(i)
-            multi.add_layout(Adw.Layout(content=i, name=n))
+            multi.add_layout(Layout(content=i, name=n))
         for i in (wide_header, narrow_header):
-            i.pack_start(Adw.LayoutSlot.new("start"))
-            i.pack_end(Adw.LayoutSlot.new("menu"))
-            i.pack_end(Adw.LayoutSlot.new("downloads"))
+            i.pack_start(LayoutSlot.new("start"))
+            i.pack_end(LayoutSlot.new("menu"))
+            i.pack_end(LayoutSlot.new("downloads"))
         wide_header.pack_start(Button(icon_name="tab-new", tooltip_text="New Tab", action_name="app.new-tab"))
         for i in self.stack:
-            i.bar = Adw.TabBar(autohide=i != bookmarks_view, view=i.get_child())
+            i.bar = TabBar(autohide=i != bookmarks_view, view=i.get_child())
             i.bar.get_first_child().connect("notify::reveal-child", self.__class__.reveal_tab_bar)
             self.wide.add_top_bar(i.bar)
-            i.overview = Adw.TabOverview(child=multi if i == view else view.overview, enable_new_tab=True, view=i.bar.get_view(), secondary_menu=Window.menu)
+            i.overview = TabOverview(child=multi if i == view else view.overview, enable_new_tab=True, view=i.bar.get_view(), secondary_menu=Window.menu)
             i.overview.connect("create-tab", self.__class__.overview_create_tab)
-            tb = Adw.TabButton(view=i.bar.get_view())
+            tb = TabButton(view=i.bar.get_view())
             if i == bookmarks_view: self.bind_property("second-view", tb, "visible", SYNC_BIND)
             tb.connect("clicked", self.__class__.tab_button_clicked)
             narrow_header.pack_start(tb)
             i.connect("setup-menu", Tab.setup_menu)
             i.connect("create-window", self.__class__.create)
             i.connect("close-page", Tab.operation)
-        b = Adw.Breakpoint.new(Adw.BreakpointCondition.new_length(Adw.BreakpointConditionLengthType.MAX_WIDTH, 700, Adw.LengthUnit.PX))
+        b = Breakpoint.new(BreakpointCondition.new_length(BreakpointConditionLengthType.MAX_WIDTH, 700, LengthUnit.PX))
         for i in ("apply", "unapply"): b.connect(i, self.update_css_size)
         b.add_setter(multi, "layout-name", "narrow")
         self.add_breakpoint(b)
@@ -184,7 +184,7 @@ class Window(DataWindow):
         for i in self.stack: self.__class__.reveal_tab_bar(i.bar.get_first_child())
 
     @staticmethod
-    def reveal_tab_bar(a, p=None): GLib.timeout_add(280, a.get_ancestor(Adw.TabBar).get_template_child(Adw.TabBar, "scrolled_window").get_hadjustment().set_value, 0)
+    def reveal_tab_bar(a, p=None): GLib.timeout_add(280, a.get_ancestor(TabBar).get_template_child(TabBar, "scrolled_window").get_hadjustment().set_value, 0)
 
     @staticmethod
     def tab_button_clicked(b):
@@ -222,7 +222,7 @@ class Window(DataWindow):
             self.show_popover_at_widget(self.search.searches, self.search, x, y)
             e.set_state(Gtk.EventSequenceState.CLAIMED)
             Task.invoke(e.reset)
-        if signal == "released" and w and w.get_ancestor(Adw.TabBar): return self.stack.set_visible_child(w.get_ancestor(Adw.TabBar).get_view().get_parent())
+        if signal == "released" and w and w.get_ancestor(TabBar): return self.stack.set_visible_child(w.get_ancestor(TabBar).get_view().get_parent())
 
     @staticmethod
     def create(*_): return Window().stack.get_visible_child()
@@ -616,13 +616,13 @@ class Tab(DataWindowTabViewTab):
 
     @staticmethod
     def operation(a, b=False, t=False):
-        view = a.get_parent() if isinstance(a, Adw.TabView) else Window.current.stack.get_visible_child()
+        view = a.get_parent() if isinstance(a, TabView) else Window.current.stack.get_visible_child()
         if not t:
-            t = b if isinstance(b, Adw.TabPage) else view.get_root().context_tab if "context" in a.get_name() else view.get_selected_page()
+            t = b if isinstance(b, TabPage) else view.get_root().context_tab if "context" in a.get_name() else view.get_selected_page()
             t = t.get_child()
         if not t: return
         view = t.get_ancestor(View)
-        a = a.get_ancestor(View) if isinstance(a, Adw.TabView) else a
+        a = a.get_ancestor(View) if isinstance(a, TabView) else a
         if isinstance(a, View) or isinstance(a, Gio.SimpleAction) and "close-tab" in a.get_name():
             view.close_page(t.tab) if isinstance(a, Gio.SimpleAction) else None
             Tab.closed.append(t.uri)
@@ -689,7 +689,7 @@ class Tab(DataWindowTabViewTab):
     @staticmethod
     def context_search(a, b):
         t = Tab.create(uri=b.unpack())
-        t.get_ancestor(Adw.TabView).set_selected_page(t.tab)
+        t.get_ancestor(TabView).set_selected_page(t.tab)
 
     @staticmethod
     def get_all():
@@ -985,7 +985,7 @@ class Search(Bin):
     completer = Gio.FilenameCompleter()
 
     def __init__(self):
-        super().__init__(child=Adw.ViewStack(vhomogeneous=False, hhomogeneous=False, enable_transitions=True), css_name="search")
+        super().__init__(child=ViewStack(vhomogeneous=False, hhomogeneous=False, enable_transitions=True), css_name="search")
         self.searches = Searches()
         self.searches.set_parent(self)
         self.text = Gtk.Text(placeholder_text="Search", xalign=0.50, hexpand=True)
@@ -1096,9 +1096,9 @@ class Search(Bin):
         if self.get_child().get_visible_child_name() == "Editing" and not self.get_root().fullscreen: Task.invoke(self.text.grab_focus)
 
 class ExtraSettings(PopupDialog):
-    zoom = GObject.Property(type=Adw.SpinRow)
+    zoom = GObject.Property(type=SpinRow)
     background_color = GObject.Property(type=ColorRow)
-    cache_model = GObject.Property(type=Adw.ComboRow)
+    cache_model = GObject.Property(type=ComboRow)
     preferred_languages = GObject.Property(type=TagRow)
     def __init__(self):
         page = GroupsPage()
@@ -1111,7 +1111,7 @@ class ExtraSettings(PopupDialog):
         super().__init__(title="Extra Settings", content=toolbar, default_height=500, default_width=500)
         self.__class__.settings = self.settings = WebKitFeatures.settings.default
         for i in groups: page.add(i)
-        self.zoom = Adw.SpinRow.new_with_range(0.1, 100.0, 0.1)
+        self.zoom = SpinRow.new_with_range(0.1, 100.0, 0.1)
         self.zoom.set_title("Zoom")
         v = DataSetting["Zoom"]
         self.zoom.set_value(float(v if v != None else 1.0))
@@ -1120,10 +1120,10 @@ class ExtraSettings(PopupDialog):
         WebContext.default.preferred_languages = c
         self.background_color = ColorRow(title="Background Color")
         self.background_color.set_rgba(RGBA(DataSetting[self.background_color.get_title()] or "#ffffff"))
-        self.cache_model = Adw.ComboRow(title="Cache Model", model=Gtk.StringList.new([i.replace("_", " ").title() for i in dir(WebKit.CacheModel) if i.isupper()]))
+        self.cache_model = ComboRow(title="Cache Model", model=Gtk.StringList.new([i.replace("_", " ").title() for i in dir(WebKit.CacheModel) if i.isupper()]))
         v = DataSetting["Load Bar"]
         self.load_bar = SwitchRow(title="Load Bar", active=v if v != None else True)
-        for i, t in ((self.preferred_languages, "notify::tags"), (self.zoom, "changed"), (self.background_color, "notify::rgba"), (self.cache_model, "notify::selected"), (self.load_bar, "notify::active")):
+        for i, t in ((self.preferred_languages, "notify::tags"), (self.zoom, "notify::value"), (self.background_color, "notify::rgba"), (self.cache_model, "notify::selected"), (self.load_bar, "notify::active")):
             i.connect(t, self.__class__.view_changed)
             groups[1 if i in (self.preferred_languages, self.cache_model) else 0].add(i if isinstance(i, PreferencesRow) else PreferencesRow(child=i))
         self.cache_model.set_selected(self.cache_model.get_model().find(DataSetting[self.cache_model.get_title()] or "Web Browser"))
@@ -1133,7 +1133,7 @@ class ExtraSettings(PopupDialog):
             default = default if default != None else self.settings.get_property(i.name)
             t = str(i.value_type)
             if i.name == "hardware-acceleration-policy":
-                w = Adw.ComboRow(model=Gtk.StringList.new(("Always", "Never")))
+                w = ComboRow(model=Gtk.StringList.new(("Always", "Never")))
                 default = int(default)
                 w.v = "selected"
             elif "gchararray" in t:
@@ -1146,7 +1146,7 @@ class ExtraSettings(PopupDialog):
                 default = bool(int(default))
                 w.v = "active"
             elif "int" in t:
-                w = Adw.SpinRow.new_with_range(i.minimum, i.maximum, 1)
+                w = SpinRow.new_with_range(i.minimum, i.maximum, 1)
                 default = float(default)
                 w.v = "value"
             else:
@@ -1169,18 +1169,18 @@ class ExtraSettings(PopupDialog):
             c = [i.strip() for i in r.tags] if r.tags else None
             WebContext.default.preferred_languages = c
         if r.get_title() == "Cache Model": WebContext.default.set_cache_model(next((getattr(WebKit.CacheModel, i) for i in dir(WebKit.CacheModel) if i == r.get_selected_item().get_string().upper().replace(" ", "_")), WebKit.CacheModel.WEB_BROWSER))
-        DataSetting[r.get_title()] = r.get_rgba().to_string() if isinstance(r, ColorRow) else r.get_value() if isinstance(r, Adw.SpinRow) else r.get_active() if isinstance(r, SwitchRow) else r.get_text() if isinstance(r, EntryRow) else ", ".join(r.tags) if isinstance(r, TagRow) else r.get_selected_item().get_string()
+        DataSetting[r.get_title()] = r.get_rgba().to_string() if isinstance(r, ColorRow) else r.get_value() if isinstance(r, SpinRow) else r.get_active() if isinstance(r, SwitchRow) else r.get_text() if isinstance(r, EntryRow) else ", ".join(r.tags) if isinstance(r, TagRow) else r.get_selected_item().get_string()
 
     @staticmethod
     def show(*_):
         if not getattr(ExtraSettings, "instance", False): ExtraSettings()
         ExtraSettings.instance.present()
 
-class WebKitFeaturesContent(Adw.BreakpointBin):
+class WebKitFeaturesContent(BreakpointBin):
     status = GObject.Property(type=StatusPage)
     def __init__(self):
-        stack = self.stack = Adw.ViewStack(vhomogeneous=False)
-        content = Adw.NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
+        stack = self.stack = ViewStack(vhomogeneous=False)
+        content = NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
         Task.invoke(stack.bind_property, "visible-child-name", content, "title", DEFAULT_BIND)
         stack.connect("notify::visible-child-name", self.__class__.map_status)
         search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
@@ -1188,12 +1188,12 @@ class WebKitFeaturesContent(Adw.BreakpointBin):
         header = HeaderBar(title_widget=Clamp(maximum_size=350, child=search))
         header.pack_end(PopupDialogButton())
         content.get_child().add_top_bar(header)
-        toolbar2 = ToolbarView(content=Adw.ViewSwitcherSidebar(stack=stack))
+        toolbar2 = ToolbarView(content=ViewSwitcherSidebar(stack=stack))
         toolbar2.add_top_bar(HeaderBar(show_title_buttons=False))
-        super().__init__(width_request=1, height_request=1, child=Adw.OverlaySplitView(content=content, sidebar=Adw.NavigationPage(title="WebKit Features", child=toolbar2)))
+        super().__init__(width_request=1, height_request=1, child=OverlaySplitView(content=content, sidebar=NavigationPage(title="WebKit Features", child=toolbar2)))
         self.status = StatusPage(visible=False, icon_name="edit-find-symbolic")
         self.stack.get_ancestor(Gtk.Overlay).add_overlay(self.status)
-        b = Adw.Breakpoint.new(Adw.BreakpointCondition.new_length(Adw.BreakpointConditionLengthType.MAX_WIDTH, 700, Adw.LengthUnit.PX))
+        b = Breakpoint.new(BreakpointCondition.new_length(BreakpointConditionLengthType.MAX_WIDTH, 700, LengthUnit.PX))
         self.add_breakpoint(b)
         b.add_setter(self.get_child(), "collapsed", True)
         header.pack_start(Button(t=Gtk.ToggleButton, icon_name="sidebar-show", tooltip_text="Sidebar", bindings=[(self.get_child(), "show-sidebar", None, "active", SYNC_BIND)]))
@@ -1709,11 +1709,11 @@ def open_transmission(*_):
     if not exists(TRANSMISSION): return
     for i in Tab.get_all():
         if i.uri == "Transmission":
-            i.get_ancestor(Adw.TabView).set_selected_page(i.tab)
+            i.get_ancestor(TabView).set_selected_page(i.tab)
             i.get_root().present()
             return
     t = Tab.create(uri="Transmission")
-    t.get_ancestor(Adw.TabView).set_selected_page(t.tab)
+    t.get_ancestor(TabView).set_selected_page(t.tab)
     t.get_root().present()
 
 def open_files(files):
@@ -1803,7 +1803,7 @@ SHORTCUTS = {
             "Move to Other Bar": "app.move-tab",
             "Overview": "app.overview",
             "Reload": "F5 <primary>r",
-            **Adw.TabView.shortcuts
+            **TabView.default_shortcuts
         },
         "Search": {
             "Focus Search": "app.search",
