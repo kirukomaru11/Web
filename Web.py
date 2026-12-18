@@ -69,8 +69,8 @@ class Window(DataWindow):
         self.downloads = Downloads()
         for i, w in (("downloads", self.downloads), ("content", overlay), ("search", self.search), ("start", Gtk.Box()), ("menu", Button(t=Gtk.MenuButton, menu_model=self.__class__.menu, tooltip_text="Menu", icon_name="open-menu"))): multi.set_child(i, w)
         for i in (self.prev_button, self.next_button): multi.get_child("start").append(i)
-        wide_header = Gtk.HeaderBar(title_widget=Clamp(hexpand=True, child=Adw.LayoutSlot.new("search"), maximum_size=650))
-        narrow_header = Gtk.HeaderBar(title_widget=Bin(), show_title_buttons=False)
+        wide_header = HeaderBar(title_widget=Clamp(hexpand=True, child=Adw.LayoutSlot.new("search"), maximum_size=650))
+        narrow_header = HeaderBar(title_widget=Bin(), show_title_buttons=False)
         self.wide.add_top_bar(wide_header)
         for i in (Adw.LayoutSlot.new("search"), narrow_header): self.narrow.add_bottom_bar(i)
         for i, n in ((self.wide, "wide"), (self.narrow, "narrow")):
@@ -484,7 +484,7 @@ class Tab(DataWindowTabViewTab):
                 request.authenticate(credential)
                 return True
         group = RowsGroup()
-        group.add(Adw.EntryRow(title="Username"))
+        group.add(EntryRow(title="Username"))
         group.add(PasswordRow(title="Password"))
         heading = "Authenticate"
         if request.is_retry():
@@ -915,15 +915,15 @@ class Searches(Gtk.Popover):
         group = RowsGroup()
         page.add(group)
         l = []
-        l.append(Adw.EntryRow(title="Name", text=item.name, show_apply_button=True))
+        l.append(EntryRow(title="Name", text=item.name, show_apply_button=True))
         l[-1].connect("apply", self.__class__.change_name)
         for i in (("URL (%QUERY% instead of query)", "URL"), ("Shortcut", "Shortcut")):
-            l.append(Adw.EntryRow(title=i[0], name=i[1]))
+            l.append(EntryRow(title=i[0], name=i[1]))
             item.bind_property(i[1].lower(), l[-1], "text", SYNC_BIND)
         l.append(ColorRow(title="Color", name="Color"))
         item.bind_property("color", l[-1], "rgba", SYNC_BIND)
         for i in l: group.add(i)
-        header = Gtk.HeaderBar()
+        header = HeaderBar()
         header.pack_end(Button(icon_name="user-trash", tooltip_text="Delete Search", callback=self.__class__.prompt_delete))
         edit = Adw.Dialog(child=Adw.ToastOverlay(child=ToolbarView(content=page)), content_height=295, content_width=360)
         edit.get_child().get_child().add_top_bar(header)
@@ -1104,7 +1104,7 @@ class ExtraSettings(PopupDialog):
         page = GroupsPage()
         groups = [RowsGroup(title=i) for i in ("View", "Context", "Settings")]
         toolbar = ToolbarView(content=page)
-        header = Gtk.HeaderBar()
+        header = HeaderBar()
         header.pack_end(PopupDialogButton())
         toolbar.add_top_bar(header)
         self.__class__.instance = self
@@ -1122,7 +1122,7 @@ class ExtraSettings(PopupDialog):
         self.background_color.set_rgba(RGBA(DataSetting[self.background_color.get_title()] or "#ffffff"))
         self.cache_model = Adw.ComboRow(title="Cache Model", model=Gtk.StringList.new([i.replace("_", " ").title() for i in dir(WebKit.CacheModel) if i.isupper()]))
         v = DataSetting["Load Bar"]
-        self.load_bar = Adw.SwitchRow(title="Load Bar", active=v if v != None else True)
+        self.load_bar = SwitchRow(title="Load Bar", active=v if v != None else True)
         for i, t in ((self.preferred_languages, "notify::tags"), (self.zoom, "changed"), (self.background_color, "notify::rgba"), (self.cache_model, "notify::selected"), (self.load_bar, "notify::active")):
             i.connect(t, self.__class__.view_changed)
             groups[1 if i in (self.preferred_languages, self.cache_model) else 0].add(i if isinstance(i, Adw.PreferencesRow) else Adw.PreferencesRow(child=i))
@@ -1139,10 +1139,10 @@ class ExtraSettings(PopupDialog):
             elif "gchararray" in t:
                 if not default:
                     default = ""
-                w = Adw.EntryRow()
+                w = EntryRow()
                 w.v = "text"
             elif "bool" in t:
-                w = Adw.SwitchRow()
+                w = SwitchRow()
                 default = bool(int(default))
                 w.v = "active"
             elif "int" in t:
@@ -1153,7 +1153,7 @@ class ExtraSettings(PopupDialog):
                 w = None
             if w:
                 w.set_property(w.v, default)
-                w.connect("changed" if w.v == "text" else f"notify::{w.v}", self.__class__.setting_changed)
+                w.connect(f"notify::{w.v}", self.__class__.setting_changed)
                 w.set_name(i.get_name())
                 w.set_title(i.get_name().replace("-", " ").title().replace("Html5", "HTML5").replace("Webaudio", "WebAudio").replace("Webgl", "WebGL").replace("Webrtc", "WebRTC").replace("Url", "URL").replace("Stdout", "STDOUT").replace("Udp", "UDP").replace("Mediasource", "MediaSource"))
                 w.bind_property(w.v, self.settings, i.name, DEFAULT_BIND)
@@ -1169,7 +1169,7 @@ class ExtraSettings(PopupDialog):
             c = [i.strip() for i in r.tags] if r.tags else None
             WebContext.default.preferred_languages = c
         if r.get_title() == "Cache Model": WebContext.default.set_cache_model(next((getattr(WebKit.CacheModel, i) for i in dir(WebKit.CacheModel) if i == r.get_selected_item().get_string().upper().replace(" ", "_")), WebKit.CacheModel.WEB_BROWSER))
-        DataSetting[r.get_title()] = r.get_rgba().to_string() if isinstance(r, ColorRow) else r.get_value() if isinstance(r, Adw.SpinRow) else r.get_active() if isinstance(r, Adw.SwitchRow) else r.get_text() if isinstance(r, Adw.EntryRow) else ", ".join(r.tags) if isinstance(r, TagRow) else r.get_selected_item().get_string()
+        DataSetting[r.get_title()] = r.get_rgba().to_string() if isinstance(r, ColorRow) else r.get_value() if isinstance(r, Adw.SpinRow) else r.get_active() if isinstance(r, SwitchRow) else r.get_text() if isinstance(r, EntryRow) else ", ".join(r.tags) if isinstance(r, TagRow) else r.get_selected_item().get_string()
 
     @staticmethod
     def show(*_):
@@ -1179,17 +1179,17 @@ class ExtraSettings(PopupDialog):
 class WebKitFeaturesContent(Adw.BreakpointBin):
     status = GObject.Property(type=StatusPage)
     def __init__(self):
-        stack = self.stack = Adw.ViewStack()
+        stack = self.stack = Adw.ViewStack(vhomogeneous=False)
         content = Adw.NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
         Task.invoke(stack.bind_property, "visible-child-name", content, "title", DEFAULT_BIND)
         stack.connect("notify::visible-child-name", self.__class__.map_status)
         search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
         search.connect("search-changed", self.__class__.search_changed)
-        header = Gtk.HeaderBar(title_widget=Clamp(maximum_size=350, child=search))
+        header = HeaderBar(title_widget=Clamp(maximum_size=350, child=search))
         header.pack_end(PopupDialogButton())
         content.get_child().add_top_bar(header)
         toolbar2 = ToolbarView(content=Adw.ViewSwitcherSidebar(stack=stack))
-        toolbar2.add_top_bar(Gtk.HeaderBar(show_title_buttons=False))
+        toolbar2.add_top_bar(HeaderBar(show_title_buttons=False))
         super().__init__(width_request=1, height_request=1, child=Adw.OverlaySplitView(content=content, sidebar=Adw.NavigationPage(title="WebKit Features", child=toolbar2)))
         self.status = StatusPage(visible=False, icon_name="edit-find-symbolic")
         self.stack.get_ancestor(Gtk.Overlay).add_overlay(self.status)
@@ -1241,7 +1241,7 @@ class WebKitFeatures(PopupDialog):
                 categories[i.get_category()].groups[s] = RowsGroup(title=s)
             v = DataSetting[i.get_identifier()]
             v = v if v != None else i.get_default_value()
-            w = Adw.SwitchRow(subtitle=GLib.markup_escape_text(i.get_details()) if i.get_details() else "", name=i.get_identifier(), active=v)
+            w = SwitchRow(subtitle=GLib.markup_escape_text(i.get_details()) if i.get_details() else "", name=i.get_identifier(), active=v)
             w.feature = i
             self.__class__.setting_changed(w)
             w.connect("notify::active", self.__class__.setting_changed)
@@ -1269,7 +1269,7 @@ class SiteDataExceptions(PopupDialog):
 
     def __init__(self):
         toolbar = ToolbarView()
-        header = Gtk.HeaderBar()
+        header = HeaderBar()
         header.pack_end(PopupDialogButton())
         toolbar.add_top_bar(header)
         super().__init__(title="Site Data Exceptions", default_height=600, default_width=600, content=toolbar)
