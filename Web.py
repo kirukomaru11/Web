@@ -69,7 +69,7 @@ class Window(DataWindow):
         self.downloads = Downloads()
         for i, w in (("downloads", self.downloads), ("content", overlay), ("search", self.search), ("start", Gtk.Box()), ("menu", Button(t=Gtk.MenuButton, menu_model=self.__class__.menu, tooltip_text="Menu", icon_name="open-menu"))): multi.set_child(i, w)
         for i in (self.prev_button, self.next_button): multi.get_child("start").append(i)
-        wide_header = Gtk.HeaderBar(title_widget=Adw.Clamp(hexpand=True, child=Adw.LayoutSlot.new("search"), maximum_size=650))
+        wide_header = Gtk.HeaderBar(title_widget=Clamp(hexpand=True, child=Adw.LayoutSlot.new("search"), maximum_size=650))
         narrow_header = Gtk.HeaderBar(title_widget=Bin(), show_title_buttons=False)
         self.wide.add_top_bar(wide_header)
         for i in (Adw.LayoutSlot.new("search"), narrow_header): self.narrow.add_bottom_bar(i)
@@ -483,7 +483,7 @@ class Tab(DataWindowTabViewTab):
             if credential:
                 request.authenticate(credential)
                 return True
-        group = Adw.PreferencesGroup()
+        group = RowsGroup()
         group.add(Adw.EntryRow(title="Username"))
         group.add(PasswordRow(title="Password"))
         heading = "Authenticate"
@@ -629,7 +629,7 @@ class Tab(DataWindowTabViewTab):
             App.default.lookup_action("reopen-tab").set_enabled(bool(Tab.closed))
             Task.invoke(t.unload)
         if "set-preferred-languages" in a.get_name():
-            group = Adw.PreferencesGroup()
+            group = RowsGroup()
             r = TagRow(tags=t.webview.get_context().preferred_languages if t.webview and hasattr(t.webview.get_context(), "preferred_languages") else getattr(WebContext.default, "preferred_languages", None), title="Languages")
             group.add(r)
             p = Prompt(heading="Preferred Languages", callback=Tab.do_preferred_languages, extra_child=group)
@@ -912,7 +912,7 @@ class Searches(Gtk.Popover):
         self.popdown()
         item = l.get_model().get_item(n)
         page = GroupsPage()
-        group = Adw.PreferencesGroup()
+        group = RowsGroup()
         page.add(group)
         l = []
         l.append(Adw.EntryRow(title="Name", text=item.name, show_apply_button=True))
@@ -1102,7 +1102,7 @@ class ExtraSettings(PopupDialog):
     preferred_languages = GObject.Property(type=TagRow)
     def __init__(self):
         page = GroupsPage()
-        groups = [Adw.PreferencesGroup(title=i) for i in ("View", "Context", "Settings")]
+        groups = [RowsGroup(title=i) for i in ("View", "Context", "Settings")]
         toolbar = ToolbarView(content=page)
         header = Gtk.HeaderBar()
         header.pack_end(PopupDialogButton())
@@ -1185,7 +1185,7 @@ class WebKitFeaturesContent(Adw.BreakpointBin):
         stack.connect("notify::visible-child-name", self.__class__.map_status)
         search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
         search.connect("search-changed", self.__class__.search_changed)
-        header = Gtk.HeaderBar(title_widget=Adw.Clamp(maximum_size=350, child=search))
+        header = Gtk.HeaderBar(title_widget=Clamp(maximum_size=350, child=search))
         header.pack_end(PopupDialogButton())
         content.get_child().add_top_bar(header)
         toolbar2 = ToolbarView(content=Adw.ViewSwitcherSidebar(stack=stack))
@@ -1214,7 +1214,7 @@ class WebKitFeaturesContent(Adw.BreakpointBin):
         for box in stack:
             for group in box:
                 t = False
-                for i in group.get_template_child(Adw.PreferencesGroup, "listbox"):
+                for i in group.get_template_child(RowsGroup, "listbox"):
                     i.set_visible(not s or any([s in it.lower() for it in (i.get_title(), i.get_subtitle(), i.get_name())]))
                     t = t or i.get_visible()
                 group.set_visible(t)
@@ -1238,7 +1238,7 @@ class WebKitFeatures(PopupDialog):
                 categories[i.get_category()].groups = {}
             s = i.get_status().name.title()
             if not s in categories[i.get_category()].groups:
-                categories[i.get_category()].groups[s] = Adw.PreferencesGroup(title=s)
+                categories[i.get_category()].groups[s] = RowsGroup(title=s)
             v = DataSetting[i.get_identifier()]
             v = v if v != None else i.get_default_value()
             w = Adw.SwitchRow(subtitle=GLib.markup_escape_text(i.get_details()) if i.get_details() else "", name=i.get_identifier(), active=v)
@@ -1276,7 +1276,7 @@ class SiteDataExceptions(PopupDialog):
         t = DataSetting["SiteDataExceptions"] or ""
         self.tags = TagRow(title="Site", tags=t.split(", ") if t else [])
         self.tags.connect("notify::tags", self.__class__.tags_changed)
-        group = Adw.PreferencesGroup()
+        group = RowsGroup()
         group.add(self.tags)
         page = GroupsPage()
         page.add(group)
@@ -1683,7 +1683,7 @@ def do_open_uri(p, r):
     uris = str_to_list(p.get_extra_child().get_row(0).get_text())
     if uris: open_files(uris)
 def open_uris(*_):
-    group = Adw.PreferencesGroup()
+    group = RowsGroup()
     group.add(URIRow())
     Prompt(callback=do_open_uri, confirm_callback=False, heading="Open URIs", extra_child=group).present()
 
