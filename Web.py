@@ -924,11 +924,12 @@ class Searches(Gtk.Popover):
         item.bind_property("color", l[-1], "rgba", SYNC_BIND)
         for i in l: group.add(i)
         header = HeaderBar()
+        header.pack_end(PopupDialogButton())
         header.pack_end(Button(icon_name="user-trash", tooltip_text="Delete Search", callback=self.__class__.prompt_delete))
-        edit = Adw.Dialog(child=Adw.ToastOverlay(child=ToolbarView(content=page)), content_height=295, content_width=360)
-        edit.get_child().get_child().add_top_bar(header)
+        edit = PopupDialog(content=ToolbarView(content=page), default_height=295, default_width=360)
+        edit.get_content().add_top_bar(header)
         item.bind_property("name", edit, "title", DEFAULT_BIND)
-        edit.present()
+        edit.present(Window.current)
 
     @staticmethod
     def do_delete(d):
@@ -943,18 +944,17 @@ class Searches(Gtk.Popover):
     @staticmethod
     def prompt_delete(b):
         delete = Prompt(callback=Searches.do_delete, appearance=Prompt.DESTRUCTIVE)
-        delete.dialog = b.get_ancestor(Adw.Dialog)
-        b.get_ancestor(Adw.Dialog).bind_property("title", delete, "heading", DEFAULT_BIND, Searches.prompt_heading)
-        delete.present(delete.dialog)
+        delete.dialog = PopupDialog.get_self(b)
+        delete.dialog.bind_property("title", delete, "heading", DEFAULT_BIND, Searches.prompt_heading)
+        delete.present(delete.dialog.content.get_root())
 
     @staticmethod
     def change_name(w, p=None):
-        d = w.get_ancestor(Adw.Dialog)
-        if not d: return
         t = w.get_text()
         if not t: return Toast("Name can't be empty")
         if t in Searches.list.default.get_model(): return Toast(f"{t} already exists")
-        Searches.list.default.get_model()[d.get_title()].name = t
+        title = PopupDialog.get_self(w).title
+        Searches.list.default.get_model()[title].name = t
 
     def set_selected(self, name=""):
         l = [self.model.get_item(i).name for i in range(self.model.get_n_items())]
@@ -1125,7 +1125,7 @@ class ExtraSettings(PopupDialog):
         self.load_bar = SwitchRow(title="Load Bar", active=v if v != None else True)
         for i, t in ((self.preferred_languages, "notify::tags"), (self.zoom, "changed"), (self.background_color, "notify::rgba"), (self.cache_model, "notify::selected"), (self.load_bar, "notify::active")):
             i.connect(t, self.__class__.view_changed)
-            groups[1 if i in (self.preferred_languages, self.cache_model) else 0].add(i if isinstance(i, Adw.PreferencesRow) else Adw.PreferencesRow(child=i))
+            groups[1 if i in (self.preferred_languages, self.cache_model) else 0].add(i if isinstance(i, PreferencesRow) else PreferencesRow(child=i))
         self.cache_model.set_selected(self.cache_model.get_model().find(DataSetting[self.cache_model.get_title()] or "Web Browser"))
         for i in self.settings.list_properties():
             if GObject.ParamFlags.DEPRECATED in i.flags: continue
