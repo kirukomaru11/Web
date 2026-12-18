@@ -1067,7 +1067,7 @@ class Search(Bin):
         if is_online(t):
             preview_text = preview_text.split("/", 1)[0]
             domain = Tab.get_domain(preview_text)
-            if domain.replace(".", "").replace(":", "").isdigit():
+            if not "." in domain or domain.replace(".", "").replace(":", "").isdigit():
                 preview_text = domain.split(":", 1)[0] + (f" <span alpha='50%'>({domain.split(':', 1)[-1]})</span>" if ":" in domain else "")
             else:
                 preview_text = preview_text.replace("www.", "")
