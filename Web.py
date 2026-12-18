@@ -162,6 +162,7 @@ class Window(DataWindow):
         t = self.stack.get_visible_child().get_selected_page()
         if t and t.get_child().webview and (v == Gdk.KEY_F5 or Gdk.ModifierType.CONTROL_MASK in s and v == Gdk.KEY_r):
             t.get_child().webview.get_context().set_preferred_languages(t.get_child().webview.get_context().preferred_languages)
+            t.get_child().error = False
             t.get_child().webview.reload_bypass_cache()
             return True
         if isinstance(self.get_focus(), Gtk.Editable) or isinstance(self.get_focus(), Gtk.TextView) or isinstance(self.get_focus(), WebKit.WebView) or isinstance(self.get_focus(), WebKit.WebViewBase): return
@@ -439,7 +440,7 @@ class Tab(DataWindowTabViewTab):
         if w.search.text.get_mapped() and not w.get_focus() == w.search.text: w.search.toggle(sync=False)
         w.prev_button.set_sensitive(self.webview.can_go_back())
         w.next_button.set_sensitive(self.webview.can_go_forward())
-        if self.uri and self.webview and getattr(self.get_child(), "uri", False) == self.uri: return
+        if getattr(self, "error", False): return
         if not self.uri or self.uri == "about:blank": self.set_child(StatusPage(title="Start Browsing", icon_name="applications-internet-symbolic", description="This is an empty page"))
         elif self.get_child() != self.webview and self.webview.get_uri(): self.set_child(self.webview)
 
@@ -557,8 +558,9 @@ class Tab(DataWindowTabViewTab):
             return True
         self = view.get_ancestor(Tab)
         if not self: return
+        self.error = True
         a = StatusPage(title="Error", description=error.message, icon_name="dialog-error-symbolic")
-        a.get_template_child(StatusPage, "description_label").set_selectable(True)
+        a.get_last_child().set_selectable(True)
         a.uri = self.uri
         self.set_child(a)
         return True
@@ -1021,6 +1023,7 @@ class Search(Bin):
             if self.search.get_text().startswith("magnet:?"):
                 open_files([self.search.get_text()])
                 return True
+            t.error = False
             t.webview.load_uri(self.search.get_text())
             self.search.search = ""
             Task.invoke(self.search.toggle)
