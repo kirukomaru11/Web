@@ -1214,7 +1214,7 @@ class WebKitFeaturesContent(BreakpointBin):
         for box in stack:
             for group in box:
                 t = False
-                for i in group.get_template_child(RowsGroup, "listbox"):
+                for i in group:
                     i.set_visible(not s or any([s in it.lower() for it in (i.get_title(), i.get_subtitle(), i.get_name())]))
                     t = t or i.get_visible()
                 group.set_visible(t)
