@@ -985,7 +985,7 @@ class Search(Bin):
     completer = Gio.FilenameCompleter()
 
     def __init__(self):
-        super().__init__(child=Stack(transition_duration=150, transition_type=StackTransitionType.CROSSFADE, vhomogeneous=False, hhomogeneous=False), css_name="search")
+        super().__init__(child=Stack(transition_duration=150, transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False, hhomogeneous=False), css_name="search")
         self.searches = Searches()
         self.searches.set_parent(self)
         self.text = Gtk.Text(placeholder_text="Search", xalign=0.50, hexpand=True)
