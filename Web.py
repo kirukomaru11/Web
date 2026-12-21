@@ -24,7 +24,7 @@ class Window(DataWindow):
     prev_button = GObject.Property(type=PreviousButton)
     next_button = GObject.Property(type=NextButton)
     search = GObject.Property(type=Gtk.Widget)
-    stack = GObject.Property(type=Gtk.Stack)
+    stack = GObject.Property(type=Stack)
     wide = GObject.Property(type=ToolbarView)
     narrow = GObject.Property(type=ToolbarView)
     context_tab = GObject.Property(type=TabPage)
@@ -45,7 +45,7 @@ class Window(DataWindow):
             a.update({"uBlock Filters": "ublock-filters", "Tab Icons": "tab-icons", "Extra Settings": "extra-settings", "WebKit Features": "webkit-features", "Site Data Exceptions": "site-data-exceptions"})
             self.__class__.menu = Menu({"!a": Menu({"Open URIs": "open-uris"}), "!b": Menu({"Fullscreen": "win.fullscreen", "Find Bar": "win.find-bar", "Second View": "win.second-view", "New Window": "new-window", "View Open Tabs": "overview", "Reopen Closed Tab": "reopen-tab"}), "!c": Menu(a), "!d": App.default.default_menu})
         super().__init__(data)
-        self.stack = Gtk.Stack()
+        self.stack = Stack()
         self.search = Search()
         self.wide, self.narrow = [ToolbarView(content=LayoutSlot.new("content")) for _ in range(2)]
         self.next_button = NextButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
@@ -189,7 +189,7 @@ class Window(DataWindow):
     @staticmethod
     def tab_button_clicked(b):
         if not b.get_view().get_n_pages(): Tab.create(view=b.get_view())
-        b.get_view().get_ancestor(Gtk.Stack).set_visible_child(b.get_view().get_parent())
+        b.get_view().get_ancestor(Stack).set_visible_child(b.get_view().get_parent())
         b.get_view().get_parent().overview.set_open(not b.get_view().get_parent().overview.get_open())
 
     @staticmethod
@@ -985,7 +985,7 @@ class Search(Bin):
     completer = Gio.FilenameCompleter()
 
     def __init__(self):
-        super().__init__(child=ViewStack(vhomogeneous=False, hhomogeneous=False, enable_transitions=True), css_name="search")
+        super().__init__(child=Stack(transition_duration=150, transition_type=StackTransitionType.CROSSFADE, vhomogeneous=False, hhomogeneous=False), css_name="search")
         self.searches = Searches()
         self.searches.set_parent(self)
         self.text = Gtk.Text(placeholder_text="Search", xalign=0.50, hexpand=True)
@@ -1179,7 +1179,7 @@ class ExtraSettings(PopupDialog):
 class WebKitFeaturesContent(BreakpointBin):
     status = GObject.Property(type=StatusPage)
     def __init__(self):
-        stack = self.stack = ViewStack(vhomogeneous=False)
+        stack = self.stack = Stack(vhomogeneous=False)
         content = NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
         Task.invoke(stack.bind_property, "visible-child-name", content, "title", DEFAULT_BIND)
         stack.connect("notify::visible-child-name", self.__class__.map_status)
@@ -1188,7 +1188,7 @@ class WebKitFeaturesContent(BreakpointBin):
         header = HeaderBar(title_widget=Clamp(maximum_size=350, child=search))
         header.pack_end(PopupDialogButton())
         content.get_child().add_top_bar(header)
-        toolbar2 = ToolbarView(content=ViewSwitcherSidebar(stack=stack))
+        toolbar2 = ToolbarView(content=StackSidebar(css_classes=[], stack=stack))
         toolbar2.add_top_bar(HeaderBar(show_title_buttons=False))
         super().__init__(width_request=1, height_request=1, child=OverlaySplitView(content=content, sidebar=NavigationPage(title="WebKit Features", child=toolbar2)))
         self.status = StatusPage(visible=False, icon_name="edit-find-symbolic")
@@ -1241,7 +1241,7 @@ class WebKitFeatures(PopupDialog):
                 categories[i.get_category()].groups[s] = RowsGroup(title=s)
             v = DataSetting[i.get_identifier()]
             v = v if v != None else i.get_default_value()
-            w = SwitchRow(subtitle=GLib.markup_escape_text(i.get_details()) if i.get_details() else "", name=i.get_identifier(), active=v)
+            w = SwitchRow(use_markup=True, subtitle=GLib.markup_escape_text(i.get_details()) if i.get_details() else "", name=i.get_identifier(), active=v)
             w.feature = i
             self.__class__.setting_changed(w)
             w.connect("notify::active", self.__class__.setting_changed)
