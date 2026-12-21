@@ -1188,7 +1188,7 @@ class WebKitFeaturesContent(BreakpointBin):
         header = HeaderBar(title_widget=Clamp(maximum_size=350, child=search))
         header.pack_end(PopupDialogButton())
         content.get_child().add_top_bar(header)
-        toolbar2 = ToolbarView(content=StackSidebar(css_classes=[], stack=stack))
+        toolbar2 = ToolbarView(content=Gtk.StackSidebar(css_classes=[], stack=stack))
         toolbar2.add_top_bar(HeaderBar(show_title_buttons=False))
         super().__init__(width_request=1, height_request=1, child=OverlaySplitView(content=content, sidebar=NavigationPage(title="WebKit Features", child=toolbar2)))
         self.status = StatusPage(visible=False, icon_name="edit-find-symbolic")
