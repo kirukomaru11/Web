@@ -94,10 +94,9 @@ class Window(DataWindow):
             i.connect("setup-menu", Tab.setup_menu)
             i.connect("create-window", self.__class__.create)
             i.connect("close-page", Tab.operation)
-        b = Breakpoint.new(BreakpointCondition.new_length(BreakpointConditionLengthType.MAX_WIDTH, 700, LengthUnit.PX))
-        for i in ("apply", "unapply"): b.connect(i, self.update_css_size)
-        b.add_setter(multi, "layout-name", "narrow")
-        self.add_breakpoint(b)
+        self.add_callback(self.remove_small, at_min_width=700)
+        self.add_callback(self.add_small, at_max_width=699)
+        self.add_setter(multi, "layout-name", "narrow", at_max_width=800)
         self.stack.connect("notify::visible-child", self.__class__.child_changed)
         self.__class__.child_changed(self.stack, None)
         self.set_content(self.stack.get_last_child().overview)
@@ -119,10 +118,6 @@ class Window(DataWindow):
     @staticmethod
     def review_second_bar(r, *_):
         if r.get_reveal_child() and r.get_root() and not r.get_root().second_view: r.set_reveal_child(False)
-
-    def update_css_size(self, b):
-        if not self.get_current_breakpoint(): self.add_css_class("small")
-        else: self.remove_css_class("small")
 
     @staticmethod
     def on_scroll(e, x, y):
@@ -1192,9 +1187,7 @@ class WebKitFeaturesContent(BreakpointBin):
         super().__init__(width_request=1, height_request=1, child=OverlaySplitView(content=content, sidebar=toolbar2))
         self.status = StatusPage(visible=False, icon_name="edit-find-symbolic")
         self.stack.get_ancestor(Gtk.Overlay).add_overlay(self.status)
-        b = Breakpoint.new(BreakpointCondition.new_length(BreakpointConditionLengthType.MAX_WIDTH, 700, LengthUnit.PX))
-        self.add_breakpoint(b)
-        b.add_setter(self.get_child(), "collapsed", True)
+        self.add_setter(self.get_child(), "collapsed", True, at_max_width=700)
         header.pack_start(Button(t=Gtk.ToggleButton, icon_name="sidebar-show", tooltip_text="Sidebar", bindings=[(self.get_child(), "show-sidebar", None, "active", SYNC_BIND)]))
 
     @staticmethod
