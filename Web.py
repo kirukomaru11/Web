@@ -493,7 +493,7 @@ class Tab(DataWindowTabViewTab):
         p = Prompt(confirm_callback=False, heading=heading, callback=Tab.answer_authenticate, extra_child=group)
         p.request = request
         p.scheme = scheme
-        p.present(view.get_root())
+        p.present()
         return True
 
     @staticmethod
@@ -518,7 +518,7 @@ class Tab(DataWindowTabViewTab):
         if t == WebKit.ScriptDialogType.BEFORE_UNLOAD_CONFIRM:
             p = Prompt(confirm_callback=False, callback=Tab.answer_script_dialog, responses=("stay", "leave"), appearance=Prompt.DESTRUCTIVE)
         if hasattr(p, "present"):
-            p.present(view.get_root())
+            p.present()
             p.dialog = dialog
         if hasattr(p, "dismiss"):
             p.connect("dismissed", Tab.toast_dismissed)
@@ -634,16 +634,16 @@ class Tab(DataWindowTabViewTab):
             group.add(r)
             p = Prompt(heading="Preferred Languages", callback=Tab.do_preferred_languages, extra_child=group)
             p.tab = t
-            p.present(t.get_root())
+            p.present()
         if "set-user-agent" in a.get_name():
             p = EntryPrompt(default_text=t.webview.get_website_policies().get_custom_user_agent() if t.webview and t.webview.get_website_policies() and t.webview.get_website_policies().get_custom_user_agent() else WebKitFeatures.settings.default.get_user_agent(), heading="User Agent", callback=Tab.do_user_agent)
             p.tab = t
-            p.present(t.get_root())
+            p.present()
         if "set-time-zone-override" in a.get_name():
             p = EntryPrompt(heading="Time Zone", callback=Tab.do_time_zone)
             if t.webview: p.set_text(t.webview.get_context().get_property("time-zone-override"))
             p.tab = t
-            p.present(t.get_root())
+            p.present()
         if "move-tab" in a.get_name():
             nv = view.get_next_sibling() if view.get_next_sibling() != None else view.get_prev_sibling()
             view.transfer_page(t.tab, nv, nv.get_n_pages())
@@ -757,7 +757,7 @@ class Tab(DataWindowTabViewTab):
             p = Prompt(heading="Permission Request", body=f"{request.domain}\n{request.name} permission", callback=Tab.handle_request, responses=("deny", "allow"), confirm_callback=False)
             Tab.requests[request.domain][request.name] = request
             p.request = request
-            p.present(view.get_root())
+            p.present()
         else:
             if (v.allowed if hasattr(v, "allowed") else v): request.allow()
             else: request.deny()
@@ -929,7 +929,7 @@ class Searches(Gtk.Popover):
         edit = PopupDialog(content=ToolbarView(content=page), default_height=295, default_width=360)
         edit.get_content().add_top_bar(header)
         item.bind_property("name", edit, "title", DEFAULT_BIND)
-        edit.present(Window.current)
+        edit.present()
 
     @staticmethod
     def do_delete(d):
@@ -946,7 +946,7 @@ class Searches(Gtk.Popover):
         delete = Prompt(callback=Searches.do_delete, appearance=Prompt.DESTRUCTIVE)
         delete.dialog = PopupDialog.get_self(b)
         delete.dialog.bind_property("title", delete, "heading", DEFAULT_BIND, Searches.prompt_heading)
-        delete.present(delete.dialog.content.get_root())
+        delete.present()
 
     @staticmethod
     def change_name(w, p=None):
@@ -1180,17 +1180,16 @@ class WebKitFeaturesContent(BreakpointBin):
     status = GObject.Property(type=StatusPage)
     def __init__(self):
         stack = self.stack = Stack(vhomogeneous=False)
-        content = NavigationPage(child=ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack))))
-        Task.invoke(stack.bind_property, "visible-child-name", content, "title", DEFAULT_BIND)
+        content = ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack)))
         stack.connect("notify::visible-child-name", self.__class__.map_status)
         search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
         search.connect("search-changed", self.__class__.search_changed)
         header = HeaderBar(title_widget=Clamp(maximum_size=350, child=search))
         header.pack_end(PopupDialogButton())
-        content.get_child().add_top_bar(header)
+        content.add_top_bar(header)
         toolbar2 = ToolbarView(content=Gtk.StackSidebar(css_classes=[], stack=stack))
         toolbar2.add_top_bar(HeaderBar(show_title_buttons=False))
-        super().__init__(width_request=1, height_request=1, child=OverlaySplitView(content=content, sidebar=NavigationPage(title="WebKit Features", child=toolbar2)))
+        super().__init__(width_request=1, height_request=1, child=OverlaySplitView(content=content, sidebar=toolbar2))
         self.status = StatusPage(visible=False, icon_name="edit-find-symbolic")
         self.stack.get_ancestor(Gtk.Overlay).add_overlay(self.status)
         b = Breakpoint.new(BreakpointCondition.new_length(BreakpointConditionLengthType.MAX_WIDTH, 700, LengthUnit.PX))
@@ -1290,7 +1289,7 @@ class SiteDataExceptions(PopupDialog):
     def show(*_):
         if not hasattr(App.default, "site_data_exceptions"):
             App.default.site_data_exceptions = SiteDataExceptions()
-        App.default.site_data_exceptions.present(Window.current)
+        App.default.site_data_exceptions.present()
 
     @staticmethod
     def remove_finish(a, r, e=None):
