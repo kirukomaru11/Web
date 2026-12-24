@@ -1663,14 +1663,10 @@ def bitwise_or_loop(vals):
         acc |= v
     return acc
 
-def do_open_uri(p, r):
-    if r != "confirm": return
-    uris = str_to_list(p.get_extra_child().get_row(0).get_text())
+def do_open_uri(p):
+    uris = str_to_list(p.get_text())
     if uris: open_files(uris)
-def open_uris(*_):
-    group = RowsGroup()
-    group.add(URIRow())
-    Prompt(callback=do_open_uri, confirm_callback=False, heading="Open URIs", extra_child=group).present()
+def open_uris(*_): EntryPrompt(callback=do_open_uri, uri=True).present(Window.current)
 
 def overview(*_):
     visible_child = Window.current.stack.get_visible_child()
