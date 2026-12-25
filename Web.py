@@ -1012,6 +1012,7 @@ class Search(Bin):
                 open_files([self.search.get_text()])
                 return True
             t.error = False
+            if not t.webview: t.setup_view()
             t.webview.load_uri(self.search.get_text())
             self.search.search = ""
             Task.invoke(self.search.toggle)
