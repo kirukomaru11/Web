@@ -83,7 +83,6 @@ class Window(DataWindow):
         wide_header.pack_start(TabButton())
         for i in self.stack:
             i.bar = TabBar(autohide=i != bookmarks_view, view=i.get_child())
-            i.bar.get_first_child().connect("notify::reveal-child", self.__class__.reveal_tab_bar)
             self.wide.add_top_bar(i.bar)
             i.overview = TabOverview(child=multi if i == view else view.overview, enable_new_tab=True, view=i.bar.get_view(), secondary_menu=Window.menu)
             i.overview.connect("create-tab", self.__class__.overview_create_tab)
@@ -108,14 +107,14 @@ class Window(DataWindow):
             for i in v.restore(Tab): Tab.create(view=v, uri=i["URI"])
         for i in tabs: Tab.create(webview=i[0], view=self.stack.get_first_child() if i[1] == 0 else self.stack.get_last_child(), uri=i[2])
         if not self.stack.get_first_child().get_selected_page(): Tab.create(view=self.stack.get_first_child())
-        bookmarks_view.bar.get_first_child().bind_property("reveal-child", self.stack.get_first_child().bar, "autohide", INVERT_BIND)
-        bookmarks_view.bar.get_first_child().connect("notify::reveal-child", self.__class__.review_second_bar)
-        self.bind_property("second-view", bookmarks_view.bar.get_first_child(), "reveal-child", DEFAULT_BIND)
+        bookmarks_view.bar.bind_property("reveal-child", self.stack.get_first_child().bar, "autohide", INVERT_BIND)
+        bookmarks_view.bar.connect("notify::reveal-child", self.__class__.reveal_second_bar)
+        self.bind_property("second-view", bookmarks_view.bar, "reveal-child", DEFAULT_BIND)
         self.present()
         Task.invoke(UserContentManager.update)
 
     @staticmethod
-    def review_second_bar(r, *_):
+    def reveal_second_bar(r, *_):
         if r.get_reveal_child() and r.get_root() and not r.get_root().second_view: r.set_reveal_child(False)
 
     @staticmethod
@@ -175,10 +174,6 @@ class Window(DataWindow):
     @staticmethod
     def on_map(self):
         self.stack.get_visible_child().page_changed()
-        for i in self.stack: self.__class__.reveal_tab_bar(i.bar.get_first_child())
-
-    @staticmethod
-    def reveal_tab_bar(a, p=None): GLib.timeout_add(280, a.get_ancestor(TabBar).get_template_child(TabBar, "scrolled_window").get_hadjustment().set_value, 0)
 
     @staticmethod
     def overview_create_tab(*_): return Tab.create().tab
@@ -962,7 +957,7 @@ class SearchAutocompleteItem(ListItem):
             t = GLib.markup_escape_text(uri_decode(self.uri))
         else:
             t = GLib.markup_escape_text(self.uri.split("://", 1)[-1].rstrip("/"))
-        if self.title and not self.uri == self.title: return (f"<b>{self.title}</b> • " + t).strip()
+        if self.title and not self.uri == self.title: return (f"<b>{self.title}</b> • " + f"<span alpha='50%'>{t}</span>").strip()
         else: return t
 
 class Search(Bin):
@@ -1713,7 +1708,7 @@ def open_files(files):
             if i.startswith("file://"):
                 i = uri_decode(i)
             Task.invoke(Spawner, TRANSMISSION.replace("daemon", "remote") + f" --add '{i}'", host=False)
-        else: Tab.create(uri=(("file://" if not i.startswith(("file://", "https://", "http://")) else "") + i))
+        else: Tab.create(uri=(("file://" if not i.startswith(("file://", "https://", "http://")) and i.startswith("/") else "") + i))
     return Window.current.present()
 
 INFO = {
@@ -1732,6 +1727,10 @@ from shutil import which
 TRANSMISSION = which("transmission-daemon")
 
 APP_CSS = r"""
+tabbar:not(.visible) tabbox > tab { margin-left: 0px; border: none;}
+tabbar:not(.visible) tabbox > tab:not(:hover) { background: none; }
+tabbar:not(.visible) tabbox > tab:selected:not(:hover) > button.tab-close-button { opacity: 0; }
+
 .downloads popover { min-width: 360px; }
 .downloads download > box { padding: 6px; border-spacing: 8px; }
 .downloads download progressbar { padding: 0px 2px;}
@@ -1745,11 +1744,6 @@ APP_CSS = r"""
 
 find { margin: 10px 0px; border-radius: 9px; }
 find popover button { outline: none; font-weight: normal; }
-
-tabbar:not(.visible) separator { opacity: 0; }
-tabbar:not(.visible) tab:selected:not(:hover) { background: none; }
-tabbar:not(.visible) tab:selected:not(:hover) button,
-tabbar:not(.visible) tab:selected:not(:hover) button image { -gtk-icon-source: none; -gtk-icon-size: 1px; opacity: 0; padding: 0px; margin: 0px; min-height: 0px; min-width: 0px; }
 
 .bottom-bar search { margin: 4px 6px 2px 6px; }
 search {
