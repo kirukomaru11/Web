@@ -43,7 +43,7 @@ class Window(DataWindow):
             if exists(TRANSMISSION):
                 a["Open Transmission"] = "open-transmission"
             a.update({"uBlock Filters": "ublock-filters", "Tab Icons": "tab-icons", "Extra Settings": "extra-settings", "WebKit Features": "webkit-features", "Site Data Exceptions": "site-data-exceptions"})
-            self.__class__.menu = Menu({"!a": Menu({"Open URIs": "open-uris"}), "!b": Menu({"Fullscreen": "win.fullscreen", "Find Bar": "win.find-bar", "Second View": "win.second-view", "New Window": "new-window", "View Open Tabs": "overview", "Reopen Closed Tab": "reopen-tab"}), "!c": Menu(a), "!d": App.default.default_menu})
+            self.__class__.menu = Menu({"!a": Menu({"Open URIs": "open-uris"}), "!b": Menu({"Fullscreen": "win.fullscreen", "Find Bar": "win.find-bar", "Second View": "win.second-view", "New Window": "new-window", "View Open Tabs": "win.overview", "Reopen Closed Tab": "reopen-tab"}), "!c": Menu(a), "!d": App.default.default_menu})
         super().__init__(data)
         self.stack = Stack()
         self.search = Search()
@@ -82,10 +82,8 @@ class Window(DataWindow):
             i.pack_end(LayoutSlot.new("downloads"))
         wide_header.pack_start(TabButton())
         for i in self.stack:
-            i.bar = TabBar(autohide=i != bookmarks_view, view=i.get_child())
+            i.bar = TabBar(autohide=i != bookmarks_view, view=i)
             self.wide.add_top_bar(i.bar)
-            i.overview = TabOverview(child=multi if i == view else view.overview, enable_new_tab=True, view=i.bar.get_view(), secondary_menu=Window.menu)
-            i.overview.connect("create-tab", self.__class__.overview_create_tab)
             tb = TabButton(view=i.bar.get_view())
             if i == bookmarks_view: self.bind_property("second-view", tb, "visible", SYNC_BIND)
             narrow_header.pack_start(tb)
@@ -97,7 +95,10 @@ class Window(DataWindow):
         self.add_setter(multi, "layout-name", "narrow", at_max_width=800)
         self.stack.connect("notify::visible-child", self.__class__.child_changed)
         self.__class__.child_changed(self.stack, None)
-        self.set_content(self.stack.get_last_child().overview)
+        overview = TabOverview(child=multi, enable_new_tab=True, secondary_menu=Window.menu)
+        overview.connect("create-tab", Tab.create)
+        self.add_actions(("overview", self.__class__.toggle_overview, "<primary>o"))
+        self.set_content(overview)
         for i in ("second-view", "fullscreen"):
             self.add_stateful_actions((i, get_variant(getattr(self, i.replace("-", "_")))))
             self.bind_property(i, self.lookup_action(i), "state", SYNC_BIND, variant_bind, unpack_bind)
@@ -112,6 +113,11 @@ class Window(DataWindow):
         self.bind_property("second-view", bookmarks_view.bar, "reveal-child", DEFAULT_BIND)
         self.present()
         Task.invoke(UserContentManager.update)
+
+    @staticmethod
+    def toggle_overview(a, p, self):
+        self.get_content().view = self.stack.get_visible_child()
+        self.get_content().open = not self.get_content().open
 
     @staticmethod
     def reveal_second_bar(r, *_):
@@ -138,6 +144,8 @@ class Window(DataWindow):
     @staticmethod
     def on_key_pressed(e, v, kc, s):
         self = e.get_widget()
+        r = self.stack.get_visible_child().handle_shortcut(v, s)
+        if r: return r
         if self.search.searches.model.get_selected_item() and (v == Gdk.KEY_Escape or v == Gdk.KEY_BackSpace and not self.search.text.get_text()):
             self.search.searches.set_selected()
             return True
@@ -205,7 +213,7 @@ class Window(DataWindow):
             self.show_popover_at_widget(self.search.searches, self.search, x, y)
             e.set_state(Gtk.EventSequenceState.CLAIMED)
             Task.invoke(e.reset)
-        if signal == "released" and w and w.get_ancestor(TabBar): return self.stack.set_visible_child(w.get_ancestor(TabBar).get_view().get_parent())
+        if signal == "released" and w and w.get_ancestor(TabBar): return self.stack.set_visible_child(w.get_ancestor(TabBar).get_view())
 
     @staticmethod
     def create(*_): return Window().stack.get_visible_child()
@@ -1664,10 +1672,6 @@ def do_open_uri(p):
     if uris: open_files(uris)
 def open_uris(*_): EntryPrompt(callback=do_open_uri, uri=True).present(Window.current)
 
-def overview(*_):
-    visible_child = Window.current.stack.get_visible_child()
-    visible_child.overview.set_open(not visible_child.overview.get_open())
-
 def reopen_tab(*_):
     if Tab.closed:
         p = Tab.closed.pop(-1)
@@ -1777,7 +1781,7 @@ SHORTCUTS = {
             "Close": "app.close-tab",
             "Reopen Closed": "app.reopen-tab",
             "Move to Other Bar": "app.move-tab",
-            "Overview": "app.overview",
+            "Overview": "win.overview",
             "Reload": "F5 <primary>r",
             **TabView.default_shortcuts
         },
@@ -1804,7 +1808,6 @@ DATA_INIT = (SearchObject, DataSetting, Permissions, Tab, Window)
 ACTIONS = [
     ("open-transmission", open_transmission),
     ("open-uris", open_uris, "<primary><shift>o"),
-    ("overview", overview, "<primary>o"),
     ("reopen-tab", reopen_tab, "<primary><shift>t"),
     ("new-window", Window.create, "<primary>n"),
     ("new-tab", Tab.create, "<primary>t"),
@@ -1846,6 +1849,7 @@ def main():
     SiteDataExceptions.clear()
     WebKitFeatures()
     ExtraSettings()
+    App.default.set_accels_for_action("win.overview", ["<primary>o"])
     App.default.set_accels_for_action("win.find-bar", ["<primary>f"])
     App.default.set_accels_for_action("win.fullscreen", ["F11"])
     App.default.set_accels_for_action("win.second-view", ["<primary><shift>b"])
