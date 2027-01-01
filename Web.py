@@ -155,9 +155,6 @@ class Window(DataWindow):
             if self.search.text.get_mapped():
                 self.search.toggle()
                 return True
-            if "toolbar-fullscreen" in self.get_css_classes() and self.search.get_ancestor(Gtk.Revealer).get_reveal_child():
-                self.search.get_ancestor(Gtk.Revealer).set_reveal_child(False)
-                return True
         t = self.stack.get_visible_child().get_selected_page()
         if t and t.webview and (v == Gdk.KEY_F5 or Gdk.ModifierType.CONTROL_MASK in s and v == Gdk.KEY_r):
             t.webview.get_context().set_preferred_languages(t.webview.get_context().preferred_languages)
