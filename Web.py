@@ -1773,7 +1773,7 @@ SHORTCUTS = {
             "Close": "app.close-tab",
             "Reopen Closed": "app.reopen-tab",
             "Move to Other Bar": "app.move-tab",
-            "Overview": "win.overview",
+            "Overview": "<primary>o",
             "Reload": "F5 <primary>r",
             **TabView.default_shortcuts
         },
