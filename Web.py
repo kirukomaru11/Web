@@ -1817,15 +1817,7 @@ for i in ("move-tab", "close-tab", "mute-tab", "copy-tab", "tab-switch-session",
 UBLOCK_FILTERS = (GLib.getenv("UBLOCK_FILTERS") or "combined-part1.json,combined-part2.json").split(",")
 
 def main():
-    App(info=INFO,
-       shortcuts=SHORTCUTS,
-       data=DATA_INIT,
-       file_open=App.file_open,
-       activate=App.activate,
-       shutdown=App.shutdown,
-       window_removed=App.window_removed,
-       data_folder=None if FLATPAK_ID else Gio.File.new_for_path(get_parent(DATA)),
-       actions=ACTIONS)
+    App(info=INFO, shortcuts=SHORTCUTS, data=DATA_INIT, file_open=App.file_open, activate=App.activate, shutdown=App.shutdown, window_removed=App.window_removed, data_folder=None if FLATPAK_ID else Gio.File.new_for_path(get_parent(DATA)), actions=ACTIONS)
     App.default.bind_property("theme-color", CSS(), "css", DEFAULT_BIND, theme_bind)
     for i, v in {"uBlock Filters": False, "Tab Icons": False}.items(): DataSetting.persist_action(App.default, i, i, v)
     App.default.lookup_action("ublock-filters").connect("notify::state", UserContentManager.update)
