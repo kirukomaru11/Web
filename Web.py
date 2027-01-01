@@ -126,10 +126,10 @@ class Window(DataWindow):
     @staticmethod
     def on_scroll(e, x, y):
         t = e.get_widget().get_root().stack.get_visible_child().get_selected_page()
-        if Gdk.ModifierType.CONTROL_MASK in e.get_current_event_state() and t and t.get_child().webview and t.get_child().webview.get_mapped():
-            z = t.get_child().webview.get_zoom_level() + (-y * 0.1)
+        if Gdk.ModifierType.CONTROL_MASK in e.get_current_event_state() and t and t.webview and t.webview.get_mapped():
+            z = t.webview.get_zoom_level() + (-y * 0.1)
             ExtraSettings.instance.zoom.set_value(z)
-            t.get_child().webview.set_zoom_level(z)
+            t.webview.set_zoom_level(z)
             return True
 
     @staticmethod
@@ -370,7 +370,7 @@ class Tab(DataWindowTabViewTab):
         v.get_root().set_property("context-tab", t)
         while v.get_menu_model().get_n_items() != 1: v.get_menu_model().remove(v.get_menu_model().get_n_items() - 1)
         v.get_menu_model().append_section(None, Menu({"Set User Agent": "context-set-user-agent", "Set Preferred Languages": "context-set-preferred-languages", "Set Time Zone Override": "context-set-time-zone-override"}))
-        v.get_menu_model().append_section(None, Menu({"Copy URL": "context-copy-tab", "Unmute" if t.get_child().muted else "Mute": "context-mute-tab", "Switch Session to Normal" if t.get_child().ephemeral else "Switch Session to Ephemeral": "context-tab-switch-session", "Move to Other Bar": "context-move-tab", "Unload": "context-tab-unload", "Close": "context-close-tab"}))
+        v.get_menu_model().append_section(None, Menu({"Copy URL": "context-copy-tab", "Unmute" if t.muted else "Mute": "context-mute-tab", "Switch Session to Normal" if t.ephemeral else "Switch Session to Ephemeral": "context-tab-switch-session", "Move to Other Bar": "context-move-tab", "Unload": "context-tab-unload", "Close": "context-close-tab"}))
 
     @staticmethod
     def nav_action(a, *_):
@@ -1000,8 +1000,6 @@ class Search(Bin):
         else:
             if self.search.searches: self.search.searches.popdown()
             t = self.stack.get_visible_child().get_selected_page()
-            if not t: return
-            t = t.get_child()
             if not t: return
             if self.search.get_text().startswith("magnet:?"):
                 open_files([self.search.get_text()])
