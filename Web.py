@@ -51,7 +51,7 @@ class Window(DataWindow):
         self.next_button = NextButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         self.prev_button = PreviousButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         multi = MultiLayoutView()
-        view, bookmarks_view = tuple(View(menu_model=Tab.context_menu, name=str(n + 1)) for n in range(2))
+        view, bookmarks_view = tuple(View(tab_page_class=Tab, menu_model=Tab.context_menu, name=str(n + 1)) for n in range(2))
         for i in (view, bookmarks_view): self.stack.add_child(i)
         overlay = Gtk.Overlay(child=self.stack)
         self.bar = Gtk.ProgressBar()
@@ -161,10 +161,10 @@ class Window(DataWindow):
                 self.search.get_ancestor(Gtk.Revealer).set_reveal_child(False)
                 return True
         t = self.stack.get_visible_child().get_selected_page()
-        if t and t.get_child().webview and (v == Gdk.KEY_F5 or Gdk.ModifierType.CONTROL_MASK in s and v == Gdk.KEY_r):
-            t.get_child().webview.get_context().set_preferred_languages(t.get_child().webview.get_context().preferred_languages)
-            t.get_child().error = False
-            t.get_child().webview.reload_bypass_cache()
+        if t and t.webview and (v == Gdk.KEY_F5 or Gdk.ModifierType.CONTROL_MASK in s and v == Gdk.KEY_r):
+            t.webview.get_context().set_preferred_languages(t.webview.get_context().preferred_languages)
+            t.error = False
+            t.webview.reload_bypass_cache()
             return True
         if isinstance(self.get_focus(), Gtk.Editable) or isinstance(self.get_focus(), Gtk.TextView) or isinstance(self.get_focus(), WebKit.WebView) or isinstance(self.get_focus(), WebKit.WebViewBase): return
         if Gdk.ModifierType.CONTROL_MASK in s and v == Gdk.KEY_v:
@@ -180,11 +180,7 @@ class Window(DataWindow):
             self.search.text.grab_focus()
 
     @staticmethod
-    def on_map(self):
-        self.stack.get_visible_child().page_changed()
-
-    @staticmethod
-    def overview_create_tab(*_): return Tab.create().tab
+    def on_map(self): self.stack.get_visible_child().page_changed()
 
     @staticmethod
     def on_click(e, *args):
@@ -286,7 +282,7 @@ class View(DataTabView):
     def page_changed(self):
         if not self.get_mapped() or not self.current: return
         tab = self.current
-        first_setup = not tab.webview and tab.tab
+        first_setup = not tab.webview
         if first_setup:
             if tab.uri.startswith("magnet:?"): open_files([tab.uri])
             else: tab.setup_view()
@@ -322,7 +318,7 @@ class Tab(DataWindowTabViewTab):
     def __init__(self, view=False, webview=False, uri=False):
         v = view or Window.current.stack.get_visible_child()
         view = view or Window.current.stack.get_first_child()
-        current_tab = v.get_selected_page().get_child() if v.get_selected_page() else False
+        current_tab = v.get_selected_page()
         if uri == False:
             uri = current_tab.uri if current_tab else ""
         super().__init__(view=view, uri=uri, css_name="tab")
@@ -330,9 +326,9 @@ class Tab(DataWindowTabViewTab):
             webview = current_tab.webview
             self.ephemeral = True
         if webview: self.setup_view(webview)
-        elif current_tab and current_tab.uri == uri: self.tab.set_title(current_tab.tab.get_title())
-        else: self.tab.set_title(uri)
-        if not self.tab.get_title(): self.tab.set_title("Untitled")
+        elif current_tab and current_tab.uri == uri: self.set_title(current_tab.get_title())
+        else: self.set_title(uri)
+        if not self.get_title(): self.set_title("Untitled")
         self.connect("notify::ephemeral", self.__class__.ephemeral_changed)
         if not self.get_child(): self.set_child(Spinner())
 
@@ -348,7 +344,6 @@ class Tab(DataWindowTabViewTab):
         self.set_child(None)
         if self.uri == "Transmission": close_transmission()
         if self.webview:
-            self.webview.tab = None
             self.webview.stop_loading()
             self.webview.load_uri("")
             if hasattr(self, "webview_binds"):
@@ -356,12 +351,12 @@ class Tab(DataWindowTabViewTab):
             self.webview.run_dispose()
             if force or not [i.webview for i in self.__class__.get_all() if i.webview and i.webview.related_view == self.webview]: self.webview.terminate_web_process()
             self.webview = None
-            self.tab.set_loading(False)
-        self.tab.set_title(self.uri)
+            self.set_loading(False)
+        self.set_title(self.uri)
 
     @staticmethod
     def convert_title(b, v):
-        u = b.get_property("target").get_child().uri
+        u = b.get_property("target").uri
         t = v if v else u if u else "Untitled"
         if u: History.set(u, t)
         return t
@@ -380,12 +375,12 @@ class Tab(DataWindowTabViewTab):
     @staticmethod
     def nav_action(a, *_):
         if getattr(a, "changing", False): return
-        webview = Window.current.stack.get_visible_child().get_selected_page().get_child().webview
+        webview = Window.current.stack.get_visible_child().get_selected_page().webview
         webview.go_to_back_forward_list_item(a.list[int(a.get_state().unpack())])
 
     @staticmethod
     def nav_setup_menu(b):
-        webview = b.get_root().stack.get_visible_child().get_selected_page().get_child().webview
+        webview = b.get_root().stack.get_visible_child().get_selected_page().webview
         if not webview or not b.get_sensitive(): return
         history = webview.get_back_forward_list()
         a = App.default.lookup_action("nav-history")
@@ -403,7 +398,7 @@ class Tab(DataWindowTabViewTab):
 
     @staticmethod
     def nav_history(b):
-        webview = b.get_root().stack.get_visible_child().get_selected_page().get_child().webview
+        webview = b.get_root().stack.get_visible_child().get_selected_page().webview
         if not webview or not b.get_sensitive(): return
         if isinstance(b, PreviousButton): webview.go_back()
         if isinstance(b, NextButton): webview.go_forward()
@@ -411,7 +406,7 @@ class Tab(DataWindowTabViewTab):
     def sync(self):
         if not self.get_mapped(): return
         w = self.get_root()
-        if not w or w.stack.get_visible_child().get_selected_page() != self.tab: return
+        if not w or w.stack.get_visible_child().get_selected_page() != self: return
         b = getattr(w, "theme_bind", None)
         if b:
             b.unbind()
@@ -439,7 +434,6 @@ class Tab(DataWindowTabViewTab):
         for i, v in {"automation_presentation_type": WebKit.AutomationBrowsingContextPresentation.TAB, "user_content_manager": UserContentManager(), "web_context": WebContext.default, "settings": WebKitFeatures.settings.default, "network_session": NetworkSession(ephemeral=self.ephemeral)}.items(): kwargs.setdefault(i, v)
         kwargs["web_context"].set_preferred_languages(kwargs["web_context"].preferred_languages)
         self.webview = WebKit.WebView(automation_presentation_type=kwargs["automation_presentation_type"], related_view=webview) if webview else WebKit.WebView(**kwargs)
-        self.webview.tab = self
         self.webview.related_view = webview
         self.webview.set_zoom_level(ExtraSettings.instance.zoom.get_value())
         self.webview.set_background_color(ExtraSettings.instance.background_color.get_rgba())
@@ -454,7 +448,7 @@ class Tab(DataWindowTabViewTab):
         self.webview.connect("decide-policy", self.__class__.decide_policy)
         self.webview.connect("context-menu", self.__class__.view_context_menu)
         self.webview.connect("create", self.__class__.webview_create)
-        self.webview_binds = (self.bind_property("muted", self.webview, "is-muted", DEFAULT_BIND), self.webview.bind_property("title", self.tab, "title", DEFAULT_BIND, self.__class__.convert_title), self.webview.bind_property("is-loading", self.tab, "loading", DEFAULT_BIND), self.webview.bind_property("page-icons", self.tab, "icon", DEFAULT_BIND, self.__class__.icon_bind))
+        self.webview_binds = (self.bind_property("muted", self.webview, "is-muted", DEFAULT_BIND), self.webview.bind_property("title", self, "title", DEFAULT_BIND, self.__class__.convert_title), self.webview.bind_property("is-loading", self, "loading", DEFAULT_BIND), self.webview.bind_property("page-icons", self, "icon", DEFAULT_BIND, self.__class__.icon_bind))
         if self.uri == "Transmission":
             if not hasattr(App, self.uri):
                 App.Transmission = GLib.spawn_async([TRANSMISSION, "-f"], envp=[f"{i}={App.default.data_folder.get_path()}" for i in ("HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")], flags=GLib.SpawnFlags.DEFAULT | GLib.SpawnFlags.CHILD_INHERITS_STDERR | GLib.SpawnFlags.CHILD_INHERITS_STDOUT)[0]
@@ -463,7 +457,7 @@ class Tab(DataWindowTabViewTab):
             u = self.uri
         Task.invoke(self.webview.load_uri, u)
         if self.uri == "Transmission":
-            self.loaded_sig = self.tab.connect("notify::loading", self.__class__.do_load_transmission)
+            self.loaded_sig = self.connect("notify::loading", self.__class__.do_load_transmission)
 
     @staticmethod
     def authenticate(view, request):
@@ -534,8 +528,7 @@ class Tab(DataWindowTabViewTab):
 
     @staticmethod
     def do_load_transmission(tab, prop):
-        tab = tab.get_child()
-        tab.tab.disconnect(tab.loaded_sig)
+        tab.disconnect(tab.loaded_sig)
         del tab.loaded_sig
         a = getattr(App, "to_open", [])
         App.to_open = []
@@ -607,18 +600,17 @@ class Tab(DataWindowTabViewTab):
 
     @staticmethod
     def operation(a, b=False, t=False):
-        view = a.get_parent() if isinstance(a, TabView) else Window.current.stack.get_visible_child()
+        view = a if isinstance(a, TabView) else Window.current.stack.get_visible_child()
         if not t:
             t = b if isinstance(b, TabPage) else view.get_root().context_tab if "context" in a.get_name() else view.get_selected_page()
-            t = t.get_child()
         if not t: return
         view = t.get_ancestor(View)
         a = a.get_ancestor(View) if isinstance(a, TabView) else a
         if isinstance(a, View) or isinstance(a, Gio.SimpleAction) and "close-tab" in a.get_name():
-            view.close_page(t.tab) if isinstance(a, Gio.SimpleAction) else None
+            Task.invoke(t.unload)
+            view.close_page(t) if isinstance(a, Gio.SimpleAction) else None
             Tab.closed.append(t.uri)
             App.default.lookup_action("reopen-tab").set_enabled(bool(Tab.closed))
-            Task.invoke(t.unload)
         if "set-preferred-languages" in a.get_name():
             group = RowsGroup()
             r = TagRow(tags=t.webview.get_context().preferred_languages if t.webview and hasattr(t.webview.get_context(), "preferred_languages") else getattr(WebContext.default, "preferred_languages", None), title="Languages")
@@ -637,7 +629,7 @@ class Tab(DataWindowTabViewTab):
             p.present()
         if "move-tab" in a.get_name():
             nv = view.get_next_sibling() if view.get_next_sibling() != None else view.get_prev_sibling()
-            view.transfer_page(t.tab, nv, nv.get_n_pages())
+            view.transfer_page(t, nv, nv.get_n_pages())
         if "mute" in a.get_name():
             t.muted = not t.muted
         if "switch-session" in a.get_name():
@@ -680,7 +672,7 @@ class Tab(DataWindowTabViewTab):
     @staticmethod
     def context_search(a, b):
         t = Tab.create(uri=b.unpack())
-        t.get_ancestor(TabView).set_selected_page(t.tab)
+        t.get_ancestor(TabView).set_selected_page(t)
 
     @staticmethod
     def get_all():
@@ -720,7 +712,7 @@ class Tab(DataWindowTabViewTab):
 
     @staticmethod
     def load_changed(v, event=None):
-        self = v.tab
+        self = v.get_parent()
         if not self: return
         Task.invoke(self.sync)
 
@@ -1080,7 +1072,7 @@ class Search(Bin):
         return s
 
     def toggle(self, *_, sync=True):
-        if sync: self.get_root().stack.get_visible_child().get_selected_page().get_child().sync()
+        if sync: self.get_root().stack.get_visible_child().get_selected_page().sync()
         self.get_child().set_visible_child_name("Editing" if self.get_child().get_visible_child_name() == "Preview" else "Preview")
         self.remove_css_class("editing")
         self.remove_css_class("preview")
@@ -1339,7 +1331,7 @@ class ViewFind(Gtk.Box):
     @staticmethod
     def get_find(s):
         w = s.get_root()
-        t = w.stack.get_visible_child().get_selected_page().get_child()
+        t = w.stack.get_visible_child().get_selected_page()
         if not t.webview and t.webview.get_mapped(): return
         return t.webview.get_find_controller()
 
@@ -1524,7 +1516,7 @@ class NetworkSession:
     def tab_icons_changed(*_):
         NetworkSession.default.get_website_data_manager().set_favicons_enabled(App.default.lookup_action("tab-icons").get_state().unpack())
         for i in Tab.get_all():
-            i.tab.set_icon(None)
+            i.set_icon(None)
             if i.webview and i.webview.get_network_session() != NetworkSession.default: i.webview.get_network_session().get_website_data_manager().set_favicons_enabled(NetworkSession.default.get_website_data_manager().get_favicons_enabled())
 
 class UserContentManager:
@@ -1690,11 +1682,11 @@ def open_transmission(*_):
     if not exists(TRANSMISSION): return
     for i in Tab.get_all():
         if i.uri == "Transmission":
-            i.get_ancestor(TabView).set_selected_page(i.tab)
+            i.get_ancestor(TabView).set_selected_page(i)
             i.get_root().present()
             return
     t = Tab.create(uri="Transmission")
-    t.get_ancestor(TabView).set_selected_page(t.tab)
+    t.get_ancestor(TabView).set_selected_page(t)
     t.get_root().present()
 
 def open_files(files):
