@@ -51,7 +51,7 @@ class Window(DataWindow):
         self.next_button = NextButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         self.prev_button = PreviousButton(setup_menu=Tab.nav_setup_menu, callback=Tab.nav_history)
         multi = MultiLayoutView()
-        view, bookmarks_view = tuple(View(tab_page_class=Tab, menu_model=Tab.context_menu, name=str(n + 1)) for n in range(2))
+        view, bookmarks_view = tuple(TabView(tab_page_class=Tab, menu_model=Tab.context_menu, name=str(n + 1)) for n in range(2))
         for i in (view, bookmarks_view): self.stack.add_child(i)
         overlay = Gtk.Overlay(child=self.stack)
         self.bar = Gtk.ProgressBar()
@@ -278,7 +278,7 @@ class Window(DataWindow):
         e.set_actions(Gdk.DragAction.NONE)
         if hasattr(self, "highlight") and self.highlight: self.highlight.remove_css_class("highlight")
 
-class View(DataTabView):
+class TabView(DataTabView):
     def page_changed(self):
         if not self.get_mapped() or not self.current: return
         tab = self.current
@@ -604,9 +604,9 @@ class Tab(DataWindowTabViewTab):
         if not t:
             t = b if isinstance(b, TabPage) else view.get_root().context_tab if "context" in a.get_name() else view.get_selected_page()
         if not t: return
-        view = t.get_ancestor(View)
-        a = a.get_ancestor(View) if isinstance(a, TabView) else a
-        if isinstance(a, View) or isinstance(a, Gio.SimpleAction) and "close-tab" in a.get_name():
+        view = t.get_ancestor(TabView)
+        a = a.get_ancestor(TabView) if isinstance(a, TabView) else a
+        if isinstance(a, TabView) or isinstance(a, Gio.SimpleAction) and "close-tab" in a.get_name():
             Task.invoke(t.unload)
             view.close_page(t) if isinstance(a, Gio.SimpleAction) else None
             Tab.closed.append(t.uri)
@@ -873,7 +873,7 @@ class Searches(Gtk.Popover):
         listview = Gtk.ListView(model=self.model, factory=SearchItem.factory)
         listview.set_css_classes(["navigation-sidebar"])
         listview.connect("activate", self.__class__.row_activate)
-        box.append(Gtk.ScrolledWindow(propagate_natural_height=True, propagate_natural_width=True, child=listview))
+        box.append(ScrolledWindow(propagate_natural_height=True, propagate_natural_width=True, child=listview))
         box.append(Gtk.Separator())
         self.list.bind_property("n-items", box.get_last_child(), "visible", DEFAULT_BIND, bool_bind)
         box.append(Button(callback=SearchObject.new, label="Add New Search", css_classes=["flat"]))
@@ -1164,7 +1164,7 @@ class WebKitFeaturesContent(BreakpointBin):
     status = GObject.Property(type=StatusPage)
     def __init__(self):
         stack = self.stack = Stack(vhomogeneous=False)
-        content = ToolbarView(content=Gtk.Overlay(child=Gtk.ScrolledWindow(child=stack)))
+        content = ToolbarView(content=Gtk.Overlay(child=ScrolledWindow(child=stack)))
         stack.connect("notify::visible-child-name", self.__class__.map_status)
         search = Gtk.SearchEntry(hexpand=True, placeholder_text="Search")
         search.connect("search-changed", self.__class__.search_changed)
@@ -1408,7 +1408,7 @@ class Downloads(Gtk.Revealer):
     def __init__(self):
         listview = Gtk.ListView(valign=Gtk.Align.START, factory=Download.factory, model=Gtk.NoSelection(model=self.__class__.downloads))
         listview.set_css_classes(["navigation-sidebar"])
-        super().__init__(transition_duration=300, transition_type=Gtk.RevealerTransitionType.CROSSFADE, child=Button(t=Gtk.MenuButton, icon_name="folder-download", popover=Gtk.Popover(autohide=False, child=Gtk.ScrolledWindow(propagate_natural_height=True, child=listview)), tooltip_text="Downloads"))
+        super().__init__(transition_duration=300, transition_type=Gtk.RevealerTransitionType.CROSSFADE, child=Button(t=Gtk.MenuButton, icon_name="folder-download", popover=Gtk.Popover(autohide=False, child=ScrolledWindow(propagate_natural_height=True, child=listview)), tooltip_text="Downloads"))
         listview.get_model().bind_property("n-items", self, "reveal-child", DEFAULT_BIND, bool_bind)
         self.add_css_class("downloads")
 
