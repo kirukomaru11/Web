@@ -873,7 +873,7 @@ class Searches(Gtk.Popover):
         listview = Gtk.ListView(model=self.model, factory=SearchItem.factory)
         listview.set_css_classes(["navigation-sidebar"])
         listview.connect("activate", self.__class__.row_activate)
-        box.append(ScrolledWindow(propagate_natural_height=True, propagate_natural_width=True, child=listview))
+        box.append(ScrolledWindow(child=listview))
         box.append(Gtk.Separator())
         self.list.bind_property("n-items", box.get_last_child(), "visible", DEFAULT_BIND, bool_bind)
         box.append(Button(callback=SearchObject.new, label="Add New Search", css_classes=["flat"]))
@@ -1408,7 +1408,7 @@ class Downloads(Gtk.Revealer):
     def __init__(self):
         listview = Gtk.ListView(valign=Gtk.Align.START, factory=Download.factory, model=Gtk.NoSelection(model=self.__class__.downloads))
         listview.set_css_classes(["navigation-sidebar"])
-        super().__init__(transition_duration=300, transition_type=Gtk.RevealerTransitionType.CROSSFADE, child=Button(t=Gtk.MenuButton, icon_name="folder-download", popover=Gtk.Popover(autohide=False, child=ScrolledWindow(propagate_natural_height=True, child=listview)), tooltip_text="Downloads"))
+        super().__init__(transition_duration=300, transition_type=Gtk.RevealerTransitionType.CROSSFADE, child=Button(t=Gtk.MenuButton, icon_name="folder-download", popover=Gtk.Popover(autohide=False, child=ScrolledWindow(child=listview)), tooltip_text="Downloads"))
         listview.get_model().bind_property("n-items", self, "reveal-child", DEFAULT_BIND, bool_bind)
         self.add_css_class("downloads")
 
